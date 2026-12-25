@@ -73,8 +73,9 @@ def file_claim(client, h, asset_id, damage="Broken screen", incident=None, itype
     if r.status_code != 201:
         return r
     cid = r.json()["id"]
-    for s in images:
-        u = client.post(f"/api/v2/claims/{cid}/images", files={"file": (f"p{s}.png", make_img(s), "image/png")}, headers=h)
+    for n, s in enumerate(images):
+        role = "front" if n == 0 else "back" if n == 1 else "additional"  # first photograph fills the front slot, second the back slot
+        u = client.post(f"/api/v2/claims/{cid}/images", files={"file": (f"p{s}.png", make_img(s), "image/png")}, data={"role": role}, headers=h)
         assert u.status_code == 201, u.text
     return r
 

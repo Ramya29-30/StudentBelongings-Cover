@@ -10,13 +10,14 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from . import evidence as EV
+from . import identity_flow
 from . import services as S
 from .ai import device_match, model_registry, verification
 from .catalog import COMMON, DEFAULT_CATEGORIES, FINANCE_DEFAULTS
 from .config import settings
 from .engine import decision as D
 from .engine import insurance as I
-from .models import (AIVerificationReport, Asset, AssetCategory, Claim, ClaimDecision, ClaimImage, ClaimStatusHistory, CoveragePlan, Evidence, Policy, PolicyAsset,
+from .models import (AIVerificationReport, Asset, AssetCategory, Claim, ClaimDecision, ClaimImage, IdentityVerificationRun, ClaimStatusHistory, CoveragePlan, Evidence, Policy, PolicyAsset,
                      PremiumTransaction, Settlement, SystemSetting, User, now)
 
 ACTIVE_CLAIM = ("Approved", "Settlement Processing", "Settled")
@@ -215,10 +216,12 @@ def registered_photos(db: Session, asset: Asset) -> list[dict]:
     return out
 
 
-def auto_approval_allowed(rep: dict) -> tuple[bool, str]:
+def auto_approval_allowed(rep: dict, identity_status: str | None = None) -> tuple[bool, str]:
     """AI evidence is never the authority for a payout. Unless AUTO_APPROVAL=verified_only AND every condition below holds, a person confirms."""
     if settings.AUTO_APPROVAL != "verified_only":
         return False, "Automatic approval is switched off (AUTO_APPROVAL=off), so a staff member confirms every claim before any payout."
+    if identity_status is not None and identity_status != "VERIFIED":  # None only when the gate is switched off (never in production)
+        return False, "Automatic approval needs the device identity to be fully VERIFIED (exact serial agreement); it was not."
     ms = model_registry.damage_model_status()
     if rep["is_simulated"] or rep["mode"] != "onnx_model" or not ms["available"]:
         return False, "Automatic approval needs a trained damage model; this verification did not use one."
@@ -245,22 +248,35 @@ def run_verification_and_decision(db: Session, c: Claim, user: User) -> None:
     policy, asset = c.policy, c.asset
     cat = db.get(AssetCategory, policy.category_id)
     terms = policy.terms_snapshot or I.category_terms(cat)
-    imgs = db.scalars(select(ClaimImage).where(ClaimImage.claim_id == c.id).order_by(ClaimImage.id)).all()
+    imgs = identity_flow.active_images(db, c)  # photographs replaced or removed by the student are kept for audit but are not part of the evidence
     files = []
     for im in imgs:
         p = (settings.UPLOAD_DIR / im.stored_name).resolve()
         if settings.UPLOAD_DIR.resolve() in p.parents and p.is_file():
             files.append({"original_name": im.original_name, "data": p.read_bytes(), "content_type": im.content_type, "sha256": im.sha256, "phash": im.phash, "exif": im.exif})
+    imgs = [im for im in imgs if any(f_["sha256"] == im.sha256 and f_["original_name"] == im.original_name for f_ in files)]
     for f_, im in zip(files, imgs):
         f_["phash_dct"] = im.phash_dct
     registered = registered_photos(db, asset)
     docs = db.scalar(select(func.count()).select_from(Evidence).where(Evidence.claim_id == c.id)) or 0
     run = (db.scalar(select(func.count()).select_from(AIVerificationReport).where(AIVerificationReport.claim_id == c.id)) or 0) + 1
+    # ---------- v5: device identity gate BEFORE any damage assessment (not run in the labelled development simulation, which analyses nothing)
+    gate = damage = None
+    if settings.IDENTITY_GATE == "on" and settings.AI_VERIFY_MODE != "dev_simulation":
+        gate = identity_flow.run_gate(db, c)
+        if gate["decision"]["damage_allowed"] and not model_registry.damage_model_status()["available"]:
+            damage = identity_flow.damage_stage(gate, c.damage_type, asset.category)
+    damage_override = identity_flow.damage_for_verification(damage, list(terms.get("damage_types") or []), files, [im.id for im in imgs]) if gate else None
     rep = verification.verify(claim_id=c.id, category=asset.category, allowed_damage=list(terms.get("damage_types") or []), declared_damage=c.damage_type, description=c.description,
                               incident_date=c.incident_date, student_id=c.claimant_id, files=files, prior=prior_images(db, c), run=run, supporting_docs=docs,
-                              registered=registered, asset_info={"brand": asset.brand, "model": asset.model_name, "serial": asset.serial_number}, purchase_date=asset.purchase_date, asset_id=asset.id)
+                              registered=registered, asset_info={"brand": asset.brand, "model": asset.model_name, "serial": asset.serial_number}, purchase_date=asset.purchase_date, asset_id=asset.id,
+                              identity=({**gate["decision"]} if gate else None), damage_override=damage_override)
+    if gate:
+        rep["risk_indicators"] = list(rep["risk_indicators"]) + list(gate["risks"])
     r = AIVerificationReport(claim_id=c.id, run=run, **rep)
     db.add(r)
+    if gate:
+        identity_flow.persist(db, c, gate, damage, rep, user, run)
     c.ai_outcome, c.ai_workflow_outcome = rep["outcome"], rep["workflow_outcome"]
     S.audit(db, "ai_report", c.id, "ai_verification_completed", {"run": run, "outcome": rep["outcome"], "workflow_outcome": rep["workflow_outcome"], "mode": rep["mode"], "route": rep["route"],
                                                                    "device_band": rep["device_match"].get("band"), "device_score": rep["device_match"].get("best_score"),
@@ -283,6 +299,7 @@ def run_verification_and_decision(db: Session, c: Claim, user: User) -> None:
                                                                       Claim.created_at > now() - timedelta(days=90))) or 0
     if recent >= 3:
         review_reasons.append(f"The student has {recent} other claims in the last 90 days (repeated submissions).")
+    review_reasons += [x["text"] for x in rep["risk_indicators"] if x["code"] == "ID-SERIAL-REUSED"]
     medium = [x for x in rep["risk_indicators"] if x["severity"] == "medium"]
     if len(medium) >= 2:
         review_reasons.append("Several evidence risk indicators were raised: " + " ".join(x["text"] for x in medium))
@@ -296,7 +313,7 @@ def run_verification_and_decision(db: Session, c: Claim, user: User) -> None:
     out = D.evaluate(ctx)
     held = False
     if out["outcome"] == "Approved":
-        ok, why = auto_approval_allowed(rep)
+        ok, why = auto_approval_allowed(rep, gate["decision"]["status"] if gate else None)
         if not ok:
             out, held = hold_for_staff(out, why), True
         else:
@@ -341,7 +358,8 @@ def report_dict(r: AIVerificationReport | None) -> dict | None:
             "processing_ms": r.processing_ms, "created_at": S.iso(r.created_at)}
 
 
-def claim_v2(db: Session, c: Claim, detail: bool = False) -> dict:
+def claim_v2(db: Session, c: Claim, detail: bool = False, staff: bool = False) -> dict:
+    """`staff` selects the view: the default (False) is the student-safe one (masked identifiers, no raw readings)."""
     d = {"id": c.id, "claim_number": c.claim_number, "status": c.status, "asset_id": c.asset_id, "asset_name": c.asset.name, "asset_category": c.asset.category, "policy_id": c.policy_id,
          "policy_number": c.policy.policy_number, "claimant_id": c.claimant_id, "claimant_name": c.claimant.full_name, "incident_date": S.iso(c.incident_date), "incident_type": c.incident_type,
          "damage_type": c.damage_type, "description": c.description, "estimated_repair_cost": f(c.estimated_repair_cost), "assessed_loss": f(c.assessed_loss),
@@ -351,8 +369,10 @@ def claim_v2(db: Session, c: Claim, detail: bool = False) -> dict:
         reports = db.scalars(select(AIVerificationReport).where(AIVerificationReport.claim_id == c.id).order_by(AIVerificationReport.id.desc())).all()
         dec = db.scalar(select(ClaimDecision).where(ClaimDecision.claim_id == c.id).order_by(ClaimDecision.id.desc()))
         st = db.scalar(select(Settlement).where(Settlement.claim_id == c.id))
-        d["images"] = [{"id": i.id, "original_name": i.original_name, "size_bytes": i.size_bytes, "width": i.width, "height": i.height} for i in
-                       db.scalars(select(ClaimImage).where(ClaimImage.claim_id == c.id).order_by(ClaimImage.id))]
+        d["images"] = [{"id": i.id, "original_name": i.original_name, "size_bytes": i.size_bytes, "width": i.width, "height": i.height, "role": i.role} for i in
+                       identity_flow.active_images(db, c)]
+        d["identity"] = identity_flow.claim_identity(db, c, staff)
+        d["identity_run_count"] = db.scalar(select(func.count()).select_from(IdentityVerificationRun).where(IdentityVerificationRun.claim_id == c.id)) or 0
         d["documents"] = [{"id": e.id, "original_name": e.original_name} for e in c.evidence]
         d["report"] = report_dict(reports[0] if reports else None)
         d["report_count"] = len(reports)

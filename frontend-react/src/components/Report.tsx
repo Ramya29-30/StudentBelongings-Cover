@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { AlertTriangle, CheckCircle2, CircleHelp, ImageOff, ShieldAlert } from 'lucide-react';
 import type { ClaimV3, Decision, DeviceMatch, Report } from '../types3';
 import { Badge, Notice, Table, dt, money } from '../ui';
+import { api, errMsg } from '../api';
 
 const pct = (c: number | null | undefined) => (c == null ? 'not available' : `${Math.round(c * 100)}%`);
 
@@ -96,9 +97,52 @@ function AuthenticityPanel({ r }: { r: Report }) {
   );
 }
 
-export function AiReport({ claim }: { claim: ClaimV3 }) {
+export function AiReport({ claim, canAnalyze = false }: {
+  claim: ClaimV3;
+  canAnalyze?: boolean;
+}) {
   const r = claim.report;
   const [sel, setSel] = useState(0);
+
+  type GeminiAnalysis = {
+    provider: string;
+    model: string;
+    image_name: string;
+    asset_seen: string;
+    asset_confidence: number;
+    visible_damage: {
+      damage_type: string;
+      confidence: number;
+      location: string;
+    }[];
+    notes: string;
+    advisory_only: boolean;
+  };
+
+  const [geminiResult, setGeminiResult] = useState<GeminiAnalysis | null>(null);
+  const [geminiBusy, setGeminiBusy] = useState(false);
+  const [geminiError, setGeminiError] = useState('');
+
+  const analyzeWithGemini = async () => {
+    if (!cur) return;
+
+    setGeminiBusy(true);
+    setGeminiError('');
+    setGeminiResult(null);
+
+    try {
+      const result = await api<GeminiAnalysis>(
+        `/v2/claims/${claim.id}/images/${cur.id}/gemini-analysis`,
+        { method: 'POST' }
+      );
+      setGeminiResult(result);
+    } catch (error) {
+      setGeminiError(errMsg(error));
+    } finally {
+      setGeminiBusy(false);
+    }
+  };
+
   if (!r) return <Notice>No verification report yet.</Notice>;
   const imgs = claim.images ?? [];
   const cur = imgs[Math.min(sel, imgs.length - 1)];
@@ -112,6 +156,58 @@ export function AiReport({ claim }: { claim: ClaimV3 }) {
       <div className="report-grid">
         <div>
           {cur ? <ImageWithBoxes src={`/api/v2/claims/${claim.id}/images/${cur.id}/file`} alt={`Uploaded photo ${cur.original_name}`} boxes={sel === 0 ? boxes : []} /> : <p className="muted"><ImageOff size={16} aria-hidden="true" /> No photo</p>}
+
+{canAnalyze && claim.status === 'Exceptional Review Required' && cur && (
+  <div className="card" style={{ marginTop: 12 }}>
+    <h3>Gemini AI Damage Assessment</h3>
+    <p className="muted">
+      Analyse the selected uploaded photo independently using Gemini.
+    </p>
+
+    <button
+      type="button"
+      disabled={geminiBusy}
+      onClick={() => void analyzeWithGemini()}
+    >
+      {geminiBusy ? 'Analysing image...' : 'Analyse with Gemini'}
+    </button>
+
+    {geminiError && (
+      <Notice kind="error">{geminiError}</Notice>
+    )}
+
+    {geminiResult && (
+      <div>
+        <h4>Gemini findings</h4>
+        <p><strong>Provider:</strong> {geminiResult.provider}</p>
+        <p><strong>Model:</strong> {geminiResult.model}</p>
+        <p><strong>Asset detected:</strong> {geminiResult.asset_seen}</p>
+        <p><strong>Asset confidence:</strong> {pct(geminiResult.asset_confidence)}</p>
+
+        <strong>Visible damage:</strong>
+        {geminiResult.visible_damage.length > 0 ? (
+          <ul>
+            {geminiResult.visible_damage.map((d, i) => (
+              <li key={i}>
+                {d.damage_type} ({pct(d.confidence)})
+                {d.location ? ` (${d.location})` : ''}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>No visible damage identified.</p>
+        )}
+
+        <p><strong>Gemini observations:</strong> {geminiResult.notes}</p>
+        <Notice kind="info">
+          AI-generated advisory only. The assessor must independently
+          review the evidence and make the final decision.
+        </Notice>
+      </div>
+    )}
+  </div>
+)}
+
           {imgs.length > 1 && <div className="row" role="group" aria-label="Choose photo">{imgs.map((im, i) => <button key={im.id} type="button" className={i === sel ? 'sm' : 'secondary sm'} aria-pressed={i === sel} onClick={() => setSel(i)}>Photo {i + 1}</button>)}</div>}
           {boxes.length > 0 && <p className="hint">Boxes show where the damage model found damage.</p>}
         </div>
@@ -157,7 +253,7 @@ export function DecisionPanel({ d, claim }: { d: Decision | null | undefined; cl
   return (
     <section aria-labelledby="dec-h" className="card">
       <div className="row spread"><h2 id="dec-h" style={{ margin: 0 }}>Policy validation and decision</h2><Badge text={d.outcome} /></div>
-      <p className="muted">Decided by {d.decided_by === 'staff' ? 'staff after exceptional review' : 'the automated policy rules'} on {dt(d.created_at)}. AI verification and the decision are separate steps.</p>
+      <p className="muted">Decided by {d.decided_by === 'staff' ? 'staff after exceptional review' : 'the automated policy rules'} on {dt(d.created_at)}. Photo review and the decision are separate steps.</p>
       <p>{d.reason}</p>
       {d.checks.length > 0 && (
         <Table caption="Policy checks" head={['Check', 'Result', 'Reason']}>

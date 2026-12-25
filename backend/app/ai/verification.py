@@ -18,7 +18,7 @@ from datetime import date, datetime
 
 from pydantic import BaseModel, Field
 
-from ..config import settings
+from ..config import CONFIG_WARNINGS, settings
 from . import authenticity, device_match, service, vision
 
 SUPPORTED, MORE, INCONSISTENT = "Evidence Supported", "More Evidence Required", "Evidence Inconsistent / Suspicious"
@@ -71,6 +71,9 @@ def resolve_allowed(label: str, allowed: list[str]) -> str | None:
     return same[0] if len(same) == 1 else None
 
 
+VLM_MAX_IMAGES = 3  # claim photos sent to the vision provider per verification run (cost and rate-limit guard)
+
+
 class VLMIdentifiers(BaseModel):
     brand_seen: str = Field(default="", max_length=60)
     model_seen: str = Field(default="", max_length=80)
@@ -102,7 +105,7 @@ def capabilities() -> dict:
             "supported_asset_identification": sorted(vision.COCO_ASSET_LABELS.values()) if asset else [],
             "device_matching": {"available": True, "method": device_match.METHOD, "serial_and_brand_reading": bool(st["vision_available"]),
                                 "thresholds": {"strong": settings.DEVICE_MATCH_STRONG, "partial": settings.DEVICE_MATCH_PARTIAL, "calibrated": False}},
-            "auto_approval": settings.AUTO_APPROVAL,
+            "auto_approval": settings.AUTO_APPROVAL, "config_warnings": list(CONFIG_WARNINGS),
             "note": ("Development simulation is ON: asset and damage are assumed from the claim form, not detected." if settings.AI_VERIFY_MODE == "dev_simulation" else
                      "No damage model or vision provider is configured: damage cannot be verified automatically and claims go to staff review." if not (dmg or st["vision_available"]) else "")}
 
@@ -164,17 +167,39 @@ def detect_damage(category: str, declared_damage: str, allowed: list[str], usabl
                                "The damage model found no damage of the supported types in the usable photos."}
     st = service.status()
     if st["vision_available"] and images_raw:
-        try:
-            obs, meta = service.call_structured(VLMObservation, (f"Insured asset category: {category}. Allowed damage types: {', '.join(allowed)}. Claimant text: {service._untrusted(description)}\n"
-                                                                  "Look only at the photo. Report the asset you see and ONLY visible damage from the allowed list. If none is visible, return an empty list. Do not guess."),
-                                                (images_raw[0][1], images_raw[0][2]))
-            allowed_n = {norm(a): a for a in allowed}
-            found = [{"damage_type": allowed_n[norm(d.damage_type)], "confidence": round(d.confidence, 3), "box": None, "source": "vision-language model (self-reported)"} for d in obs.visible_damage if norm(d.damage_type) in allowed_n]
-            return {"status": "Detected" if found else "No damage detected", "method": f"vision-language model {meta.get('model')} (confidence is self-reported and uncalibrated; no bounding boxes)",
-                    "detections": found, "asset_seen": obs.asset_seen, "asset_seen_confidence": obs.asset_confidence, "notes": obs.notes,
-                    "explanation": ("The vision model reports: " + ", ".join(f"{f['damage_type']} ({f['confidence']:.0%})" for f in found) + ".") if found else "The vision model reported no visible damage of the supported types."}
-        except service.AIUnavailable as e:
-            return {"status": "Unable to verify", "method": "vision-language model", "detections": [], "explanation": f"The vision provider could not analyse the image: {e}"}
+        allowed_n = {norm(a): a for a in allowed}
+        prompt = (f"Insured asset category: {category}. Allowed damage types: {', '.join(allowed)}. Claimant text: {service._untrusted(description)}\n"
+                  "Look only at the photo. Report the asset you see and ONLY visible damage from the allowed list. If none is visible, return an empty list. Do not guess.")
+        found, seen, notes, errors, model_name, analysed = [], [], [], [], None, 0
+        for idx, data, mime in images_raw[:VLM_MAX_IMAGES]:  # every usable photo up to the cap is sent: the image bytes themselves go to the provider
+            try:
+                obs, meta = service.call_structured(VLMObservation, prompt, (data, mime))
+            except service.AIUnavailable as e:
+                errors.append(str(e))
+                continue
+            analysed += 1
+            model_name = meta.get("model")
+            seen.append((obs.asset_confidence, obs.asset_seen))
+            if obs.notes:
+                notes.append(obs.notes)
+            for d in obs.visible_damage:
+                if norm(d.damage_type) in allowed_n:
+                    found.append({"damage_type": allowed_n[norm(d.damage_type)], "confidence": round(d.confidence, 3), "box": None, "image_index": idx, "location": d.location,
+                                  "source": "vision-language model (self-reported)"})
+        if analysed == 0:
+            # Never replaced by invented findings: the report says the provider could not analyse anything.
+            return {"status": "Unable to verify", "method": "vision-language model (request failed)", "detections": [], "provider_error": True, "images_analysed": 0,
+                    "explanation": "The vision provider could not analyse the photos: " + (errors[0] if errors else "no response") + " No damage finding was produced."}
+        best: dict[str, dict] = {}
+        for f in found:  # one entry per damage type: the most confident observation
+            if f["damage_type"] not in best or f["confidence"] > best[f["damage_type"]]["confidence"]:
+                best[f["damage_type"]] = f
+        found = sorted(best.values(), key=lambda x: -x["confidence"])
+        top_seen = max(seen, key=lambda t: t[0])
+        partial = f" {len(errors)} of {analysed + len(errors)} photo(s) could not be analysed." if errors else ""
+        return {"status": "Detected" if found else "No damage detected", "method": f"vision-language model {model_name} (confidence is self-reported and uncalibrated; no bounding boxes)",
+                "detections": found, "asset_seen": top_seen[1], "asset_seen_confidence": top_seen[0], "notes": " ".join(notes)[:400], "images_analysed": analysed,
+                "explanation": (("The vision model reports: " + ", ".join(f"{f['damage_type']} ({f['confidence']:.0%})" for f in found) + ".") if found else "The vision model reported no visible damage of the supported types.") + partial}
     return {"status": "Unable to verify", "method": None, "detections": [], "capability_missing": True,
             "explanation": "No trained damage model and no vision provider are configured, so damage cannot be verified automatically. The claim goes to staff review rather than being rejected."}
 
@@ -279,7 +304,7 @@ def _read_identifiers(raw: list[tuple[int, bytes, str]]) -> list[dict]:
 # ------------------------------------------------------------------ orchestration & outcome
 def verify(*, claim_id: int, category: str, allowed_damage: list[str], declared_damage: str, description: str, incident_date: date, student_id: int,
            files: list[dict], prior: list[dict], run: int, supporting_docs: int = 0, registered: list[dict] | None = None, asset_info: dict | None = None,
-           purchase_date: date | None = None, asset_id: int | None = None) -> dict:
+           purchase_date: date | None = None, asset_id: int | None = None, identity: dict | None = None, damage_override: dict | None = None) -> dict:
     """files: [{original_name, data, content_type, sha256, phash, phash_dct, exif}] (already validated). registered: [{kind, data}] registration photographs.
     asset_info: {brand, model, serial}. Returns the report as a dict (keys match AIVerificationReport columns)."""
     t0 = time.perf_counter()
@@ -313,6 +338,7 @@ def verify(*, claim_id: int, category: str, allowed_damage: list[str], declared_
     authenticity_section = authenticity.summarise(auth_imgs, auth_inds)
 
     sim = mode == "development_simulation"
+    gated = identity is not None and not sim  # v5: the device identity gate decided before any damage assessment
     if n_usable == 0:
         asset = {"status": "Not run", "detected": None, "confidence": None, "match": "Not run", "explanation": "No usable image."}
         damage = {"status": "Not run", "detections": [], "explanation": "No usable image."}
@@ -321,9 +347,15 @@ def verify(*, claim_id: int, category: str, allowed_damage: list[str], declared_
         devm = device_match.compare([], [], registered=asset_info or {}) | {"used_for_routing": False}
     else:
         asset = identify_asset(category, usable, mode or "x")
-        damage = detect_damage(category, declared_damage, allowed_damage, usable, raw, mode or "x", description)
+        if gated and not identity["damage_allowed"]:
+            damage = {"status": "Not run", "method": None, "detections": [], "explanation": "Damage was not assessed because the device identity was not verified."}
+        elif gated and damage_override is not None:
+            damage = damage_override
+        else:
+            damage = detect_damage(category, declared_damage, allowed_damage, usable, raw, mode or "x", description)
         dm_model = vision.get_detector("damage")
-        mode_used = mode or ("onnx_model" if dm_model else "vision_language_model" if damage.get("method", "") and "vision-language" in str(damage.get("method")) else "limited")
+        vlm_ran = bool(damage.get("images_analysed")) and not damage.get("provider_error")
+        mode_used = mode or ("onnx_model" if dm_model else "vision_language_model" if vlm_ran else "limited")
         # a second asset opinion from the vision model when the detector cannot cover this category
         if asset["status"] == "Unable to verify" and damage.get("asset_seen"):
             seen = damage["asset_seen"]
@@ -331,10 +363,12 @@ def verify(*, claim_id: int, category: str, allowed_damage: list[str], declared_
                       "match": "Consistent" if norm(seen) == norm(category) else ("Inconsistent" if seen in ASSET_WORDS and damage.get("asset_seen_confidence", 0) >= 0.7 else "Unable to verify")}
         descr = compare_description(category, declared_damage, description, damage, asset, mode_used)
         refs = _decode_refs(registered)
-        readings = [] if sim else _read_identifiers(raw)
+        readings = [] if (sim or gated) else _read_identifiers(raw)
         devm = device_match.compare([(i, files[i]["original_name"], bgr) for i, bgr in usable], refs, registered=asset_info or {}, locate=_locator(category), readings=readings,
                                     strong=settings.DEVICE_MATCH_STRONG, partial=settings.DEVICE_MATCH_PARTIAL, min_keypoints=settings.DEVICE_MATCH_MIN_KEYPOINTS)
-        devm["used_for_routing"] = not sim
+        devm["used_for_routing"] = not sim and not gated  # with the identity gate on, the gate (not this heuristic comparison) decides
+        if gated:
+            devm["conclusion"] = "Shown for information only: the device identity gate decides. " + devm["conclusion"]
         if devm["used_for_routing"]:
             if devm.get("serial_check", {}).get("status") == "Differs":
                 risks.append({"code": "ID-SERIAL-DIFF", "severity": "high", "text": devm["serial_check"]["detail"]})
@@ -353,7 +387,16 @@ def verify(*, claim_id: int, category: str, allowed_damage: list[str], declared_
     band = devm.get("band")
     route, outcome, reasons = "auto", SUPPORTED, []
     at_limit = run >= settings.MAX_VERIFICATION_RUNS
-    if n_usable == 0:
+    if gated and identity["status"] in ("MISMATCH", "MANUAL_REVIEW_REQUIRED", "INSUFFICIENT_EVIDENCE"):
+        st_ = identity["status"]
+        reasons += list(identity["reasons"])
+        if st_ == "INSUFFICIENT_EVIDENCE":
+            outcome, route = MORE, ("exceptional_review" if at_limit else "more_evidence")
+        elif st_ == "MANUAL_REVIEW_REQUIRED" and identity.get("capability"):
+            outcome, route = MORE, "exceptional_review"
+        else:
+            outcome, route = INCONSISTENT, "exceptional_review"
+    elif n_usable == 0:
         outcome, route = MORE, "more_evidence"
         reasons.append("None of the photos could be used: " + "; ".join(sorted({i for q in qual for i in q["issues"]})) + ". Please upload clearer photos in good light, with the damaged part in focus.")
     elif asset["match"] == "Inconsistent" or descr["result"] == "Inconsistent" or high:
@@ -364,7 +407,7 @@ def verify(*, claim_id: int, category: str, allowed_damage: list[str], declared_
         reasons += [r["text"] for r in high]
     elif damage["status"] == "Unable to verify":
         outcome = MORE
-        route = "exceptional_review" if (damage.get("capability_missing") or at_limit) else "more_evidence"
+        route = "exceptional_review" if (damage.get("capability_missing") or damage.get("provider_error") or at_limit) else "more_evidence"
         reasons.append(damage["explanation"])
     elif damage["status"] == "No damage detected":
         outcome = MORE
@@ -381,6 +424,9 @@ def verify(*, claim_id: int, category: str, allowed_damage: list[str], declared_
         reasons.append(devm["conclusion"])
     else:
         reasons.append("The photos are usable, the visible damage matches the declared damage, and no blocking inconsistency was found.")
+    if gated and identity["status"] == "PARTIALLY_VERIFIED" and outcome == SUPPORTED:
+        outcome, route = MORE, "exceptional_review"
+        reasons = list(identity["reasons"]) + ["A staff member must confirm that this is the registered device before any decision."]
     if not completeness["complete"] and outcome == SUPPORTED:
         outcome, route = MORE, "more_evidence"
         reasons.append("Please describe what happened in at least a sentence.")

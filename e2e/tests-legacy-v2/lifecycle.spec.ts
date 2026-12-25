@@ -120,7 +120,7 @@ test.describe.serial('claim lifecycle across student, assessor and administrator
     await expect(page.getByRole('region', { name: 'Damage items' })).toContainText('Student Declared');
     await page.getByRole('button', { name: 'Get AI assessment suggestions' }).click();
     const ai = page.getByRole('region', { name: /assessment$/ });
-    await expect(ai).toContainText('Demo fallback - NOT an AI result');
+    await expect(ai).toContainText('Demo fallback - NOT an Review result');
     await expect(ai).toContainText('Unverified');
     await page.getByRole('button', { name: /Add suggested item Screen for verification/ }).click();
     await expect(page.getByRole('region', { name: 'Damage items' })).toContainText('AI Suggested');
@@ -208,7 +208,7 @@ test.describe.serial('claim lifecycle across student, assessor and administrator
     await ass.getByLabel('Payee name').fill('Aarav Sharma');
     await ass.getByRole('button', { name: 'Request payment' }).click();
     await expect(ass.getByRole('alert').filter({ hasText: /Duplicate payment|exceeds the remaining/ }).first()).toBeVisible();
-    await expect(ass.getByRole('region', { name: 'Payments (simulated)' }).getByRole('row')).toHaveCount(2); // header + one payment
+    await expect(ass.getByRole('region', { name: 'Payments' }).getByRole('row')).toHaveCount(2); // header + one payment
 
     await admin.reload();
     await tab(admin, 'Reserves & payments').click();
@@ -216,7 +216,7 @@ test.describe.serial('claim lifecycle across student, assessor and administrator
     await expect(admin.getByText('Payment approve done')).toBeVisible();
     await admin.getByRole('button', { name: 'Simulate: paid' }).click();
     await expect(admin.getByText('Payment simulate settlement done')).toBeVisible();
-    await expect(admin.getByRole('region', { name: 'Payments (simulated)' })).toContainText('Paid');
+    await expect(admin.getByRole('region', { name: 'Payments' })).toContainText('Paid');
     await expect(admin.getByText(/SIMULATED payment workflow/).first()).toBeVisible();
     w.assertClean();
     await wAdmin.close(); await wAss.close();
@@ -245,7 +245,7 @@ test.describe.serial('claim lifecycle across student, assessor and administrator
     await expect(page.getByText('Estimated payable: ₹3,500.00')).toBeVisible();
     await expect(page.getByRole('region', { name: 'Itemised calculation lines' })).toContainText('₹1,000.00');
     await tab(page, 'Payments').click();
-    await expect(page.getByRole('region', { name: 'Payments (simulated)' })).toContainText('Paid');
+    await expect(page.getByRole('region', { name: 'Payments' })).toContainText('Paid');
     // students never get reserve controls or provider metadata
     await expect(page.getByText('Recommended reserve')).toHaveCount(0);
     await logout(page);

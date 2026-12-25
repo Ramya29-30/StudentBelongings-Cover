@@ -70,7 +70,39 @@ export interface ClaimV3 {
   id: number; claim_number: string; status: string; asset_id: number; asset_name: string; asset_category: string; policy_number: string; claimant_name: string; incident_date: string;
   incident_type: string; damage_type: string; description: string; estimated_repair_cost: number | null; assessed_loss: number | null; payable_amount: number | null; ai_outcome: string; ai_workflow_outcome?: string | null; awaiting_staff_confirmation?: boolean;
   decision_outcome: string; decision_reason: string; created_at: string;
-  images?: { id: number; original_name: string; size_bytes: number; width: number; height: number }[]; report?: Report | null; report_count?: number; decision?: Decision | null;
+  images?: ClaimImageV3[]; identity?: IdentityRun | null; identity_run_count?: number; report?: Report | null; report_count?: number; decision?: Decision | null;
   settlement?: { reference: string; amount: number; status: string; simulated: boolean; settled_at: string | null } | null; history?: { from: string; to: string; reason: string; at: string }[];
 }
 export interface Capabilities { effective_mode: string; note: string; asset_model: { file: string } | null; damage_model: { file: string } | null; vision_language_model: boolean }
+
+export type ImageRole = 'front' | 'back' | 'additional';
+export interface ClaimImageV3 { id: number; original_name: string; size_bytes: number; width: number; height: number; role: ImageRole }
+
+export type IdentityStatus = 'VERIFIED' | 'PARTIALLY_VERIFIED' | 'MISMATCH' | 'INSUFFICIENT_EVIDENCE' | 'MANUAL_REVIEW_REQUIRED';
+export interface FieldComparison { status: string; note: string }
+export interface SideComparison { verdict: string; source: string; reason: string; registered_photo_available: boolean; classical_cv: { enough_detail: boolean; orb_supports: boolean; inliers: number; global_similarity: number } | null }
+export interface ProductInfo { brand: string; model: string; model_number: string; serial_number: string; photographs: { role: string; name: string }[] }
+export interface ReplaceRequest { role: ImageRole; problem: string; instruction: string }
+export interface IdentitySectionA {
+  status: IdentityStatus; scenario: string; headline: string; explanation: string[];
+  confidence: { score: number | null; label: string; note: string; components: { component: string; weight: number; agreement: number | null }[] };
+  registered: ProductInfo; submitted: ProductInfo;
+  comparisons: { brand: FieldComparison; model: FieldComparison; model_number: FieldComparison; serial: FieldComparison; front_photo: SideComparison; back_photo: SideComparison };
+  physical_characteristics: { side: string; name: string; result: string; note: string }[]; limits: string[];
+}
+export interface DamageFindingV5 { category: string; confidence: number; image_role: string; image_name: string; image_id: number; explanation: string; severity: string; already_in_registered_photo: string }
+export interface IdentitySectionB { performed: boolean; reason?: string; status?: string; explanation?: string; declared_damage_visible?: string; findings: DamageFindingV5[]; advisory: string; partial_identity_note?: string | null; method?: string | null; identity_basis?: string }
+export interface IdentitySectionC {
+  duplicate_check: Record<string, unknown>; image_quality: QualityImage[]; quality_result?: string; metadata: { image: string; camera_data_present: boolean; editing_software_named: boolean }[]; metadata_policy: string;
+  missing_evidence: string[]; risk_indicators: { code: string; severity: string; text: string }[]; authenticity_note: string;
+}
+export interface IdentitySectionD { summary: string; actions: { code: string; role: ImageRole | null; text: string }[]; replace_photographs: ReplaceRequest[] }
+export interface IdentityRun {
+  id: number; run: number; status: IdentityStatus; scenario: string; confidence: number | null; damage_allowed: boolean; created_at: string; advisory: string;
+  report: { schema: string; A_identity: IdentitySectionA; B_damage: IdentitySectionB; C_evidence: IdentitySectionC; D_next_steps: IdentitySectionD };
+  staff?: { readings: { side: string; source: string; image_id: number; name: string; ok: boolean; cached: boolean; error: string | null; result: any }[]; errors: string[]; image_refs: { role: string; source: string; image_id: number; name: string }[] };
+  reviews?: { id: number; decision: string; note: string; reviewer_id: number; created_at: string }[];
+  damage_assessments?: { id: number; run: number; status: string; identity_basis: string; trigger: string; created_at: string; result: { findings: DamageFindingV5[]; explanation: string } }[];
+  provider_calls?: number;
+}
+export interface IdentityRunSummary { id: number; run: number; status: IdentityStatus; confidence: number | null; created_at: string; headline: string }

@@ -98,7 +98,7 @@ def test_admin_overview_settings_and_public_config(client, admin, assessor, stud
     assert client.get("/api/admin/overview", headers=assessor).status_code == 403
     monkeypatch.setattr(settings, "AI_API_KEY", "sk-live-VALUE-must-never-leak")
     s = client.get("/api/system/settings", headers=admin).json()
-    assert s["environment"]["payment_mode"].startswith("SIMULATED") and "sk-live-VALUE-must-never-leak" not in str(s) and s["environment"]["schema_revision"] == "0006"
+    assert s["environment"]["payment_mode"].startswith("SIMULATED") and "sk-live-VALUE-must-never-leak" not in str(s) and s["environment"]["schema_revision"] == "0007"
     client.put("/api/system/settings", headers=admin, json={"maintenance_banner": "Planned downtime Sunday"})
     assert client.get("/api/public-config").json()["banner"] == "Planned downtime Sunday"
     assert client.put("/api/system/settings", headers=admin, json={"unknown": 1}).status_code == 422

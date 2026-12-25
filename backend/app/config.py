@@ -6,21 +6,53 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent.parent  # backend/
 
 
+# Names (never values) of configuration problems found while loading .env; shown in logs and the admin AI status. Secrets are never recorded here.
+CONFIG_WARNINGS: list[str] = []
+_AI_PREFIXES = ("AI_", "GEMINI_", "CHAT_")
+_SECRET_HINTS = ("KEY", "SECRET", "TOKEN", "PASSWORD")
+
+
+def _parse_env_file(path: Path) -> tuple[dict[str, str], list[str]]:
+    """Parse one .env file. A name that appears more than once takes its LAST value (the same rule as python-dotenv and docker compose),
+    and the duplicate is reported by name so a stale line can no longer silently win."""
+    values: dict[str, str] = {}
+    dups: list[str] = []
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        k, v = k.strip(), v.strip()
+        if k.lower().startswith("export "):
+            k = k[7:].strip()
+        if v[:1] in ('"', "'"):
+            end = v.find(v[0], 1)  # quoted value: keep everything inside the quotes (including '#'), ignore anything after
+            v = v[1:end] if end > 0 else v[1:]
+        elif " #" in v:
+            v = v.split(" #", 1)[0].strip()  # unquoted value: drop a trailing inline comment (as .env.example uses)
+        if k in values and values[k] != v:
+            dups.append(k)
+        values[k] = v
+    return values, dups
+
+
 def _load_dotenv() -> None:
+    """Load backend/.env, then ../.env (the first file that defines a name wins). Variables already set in the process environment win over
+    the files (normal 12-factor behaviour), so a Windows user/system variable can override .env: that case is reported by name."""
     for candidate in (BASE_DIR / ".env", BASE_DIR.parent / ".env"):
-        if candidate.exists():
-            for line in candidate.read_text(encoding="utf-8").splitlines():
-                line = line.strip()
-                if not line or line.startswith("#") or "=" not in line:
-                    continue
-                k, v = line.split("=", 1)
-                v = v.strip()
-                if v[:1] in ('"', "'"):
-                    end = v.find(v[0], 1)  # quoted value: keep everything inside the quotes (including '#'), ignore anything after
-                    v = v[1:end] if end > 0 else v[1:]
-                elif " #" in v:
-                    v = v.split(" #", 1)[0].strip()  # unquoted value: drop a trailing inline comment (as .env.example uses)
-                os.environ.setdefault(k.strip(), v)
+        if not candidate.exists():
+            continue
+        values, dups = _parse_env_file(candidate)
+        for k in dict.fromkeys(dups):
+            CONFIG_WARNINGS.append(f"{k} is defined more than once in {candidate.name}; the last value is used")
+        for k, v in values.items():
+            current = os.environ.get(k)
+            if current is None:
+                os.environ[k] = v
+            elif current != v and k.startswith(_AI_PREFIXES + ("APP_ENV",)) and not any(h in k for h in _SECRET_HINTS) and v:
+                CONFIG_WARNINGS.append(f"{k} is also set in the process environment (for example a Windows user or system variable) and overrides the value in {candidate}")
+            elif current != v and any(h in k for h in _SECRET_HINTS) and k.startswith(_AI_PREFIXES) and v and not current:
+                CONFIG_WARNINGS.append(f"{k} is empty in the process environment, which overrides the value in {candidate}")
 
 
 _load_dotenv()
@@ -76,7 +108,7 @@ class Settings:
     LEGAL_POSTAL_ADDRESS = os.environ.get("LEGAL_POSTAL_ADDRESS", "").strip()
     LEGAL_GOVERNING_LAW = os.environ.get("LEGAL_GOVERNING_LAW", "").strip()
     LEGAL_REVIEWED_BY_COUNSEL = _bool("LEGAL_REVIEWED_BY_COUNSEL", False)  # set true ONLY after a lawyer has reviewed the pages
-    # --- CoverMate AI chat (generative LLM; see docs/COVERMATE_AI.md). Keys live only in the backend environment.
+    # --- CoverMate chat (generative LLM; see docs/COVERMATE_AI.md). Keys live only in the backend environment.
     GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
     GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "").strip()
     GEMINI_BASE_URL = os.environ.get("GEMINI_BASE_URL", "https://generativelanguage.googleapis.com").rstrip("/")
@@ -105,7 +137,9 @@ class Settings:
     DAMAGE_MODEL_FILE = os.environ.get("DAMAGE_MODEL_FILE", "damage_model.onnx")  # user-trained damage detector (not shipped)
     DETECTION_MIN_CONFIDENCE = float(os.environ.get("DETECTION_MIN_CONFIDENCE", "0.35"))
     BLUR_MIN_LAPLACIAN_VAR = float(os.environ.get("BLUR_MIN_LAPLACIAN_VAR", "60"))
-    CLAIM_IMAGES_MAX = int(os.environ.get("CLAIM_IMAGES_MAX", "5"))
+    CLAIM_IMAGES_MAX = int(os.environ.get("CLAIM_IMAGES_MAX", "8"))  # front + back + up to CLAIM_ADDITIONAL_IMAGES_MAX additional photographs
+    CLAIM_ADDITIONAL_IMAGES_MAX = int(os.environ.get("CLAIM_ADDITIONAL_IMAGES_MAX", "6"))
+    CLAIM_IMAGE_MIN_SIDE = int(os.environ.get("CLAIM_IMAGE_MIN_SIDE", "320"))  # uploads whose short side is smaller are refused with an explanation
     ESTIMATE_TOLERANCE = float(os.environ.get("ESTIMATE_TOLERANCE", "1.5"))  # student estimate above reference cost x this goes to exceptional review
     MAX_VERIFICATION_RUNS = int(os.environ.get("MAX_VERIFICATION_RUNS", "3"))
     # --- v4 registration evidence, registered-device matching, authenticity checks (see docs/EVIDENCE_AND_FRAUD_CHECKS.md)
@@ -119,6 +153,14 @@ class Settings:
     # AUTO_APPROVAL: off (default) = every claim that passes the policy rules is held for a staff member's approval before any (simulated) payout;
     # verified_only = the rule engine may approve without a human, but ONLY when a trained damage model is installed, device matching succeeded and no risk indicator was raised.
     AUTO_APPROVAL = os.environ.get("AUTO_APPROVAL", "off").strip().lower()
+    # --- v5 device identity verification gate (see docs/DEVICE_IDENTITY_VERIFICATION.md)
+    # on (default) = every claim is checked against the registered device BEFORE any damage assessment; off = legacy behaviour, refused in production.
+    IDENTITY_GATE = os.environ.get("IDENTITY_GATE", "on").strip().lower()
+    IDENTITY_MIN_FIELD_CONFIDENCE = float(os.environ.get("IDENTITY_MIN_FIELD_CONFIDENCE", "0.6"))  # a reading below this is treated as UNKNOWN, never as evidence
+    IDENTITY_VISUAL_MIN_CONFIDENCE = float(os.environ.get("IDENTITY_VISUAL_MIN_CONFIDENCE", "0.6"))  # vision-model appearance judgement below this counts as weak
+    IDENTITY_MAX_EXTRACTIONS = int(os.environ.get("IDENTITY_MAX_EXTRACTIONS", "8"))  # provider reads per run (cached readings of registration photographs cost nothing)
+    IDENTITY_MAX_DAMAGE_IMAGES = int(os.environ.get("IDENTITY_MAX_DAMAGE_IMAGES", "4"))  # claim photographs sent for damage assessment per run
+    IDENTITY_RUNS_PER_HOUR = int(os.environ.get("IDENTITY_RUNS_PER_HOUR", "10"))  # staff-triggered identity/damage runs per user
 
 
 settings = Settings()
@@ -136,6 +178,10 @@ def validate_production_settings() -> None:
         common.append(f"AUTO_APPROVAL must be off or verified_only (got {settings.AUTO_APPROVAL!r})")
     if not (0 < settings.DEVICE_MATCH_PARTIAL < settings.DEVICE_MATCH_STRONG <= 1):
         common.append("DEVICE_MATCH_PARTIAL must be above 0 and below DEVICE_MATCH_STRONG, which must not exceed 1")
+    if settings.IDENTITY_GATE not in ("on", "off"):
+        common.append(f"IDENTITY_GATE must be on or off (got {settings.IDENTITY_GATE!r})")
+    if not (0 < settings.IDENTITY_MIN_FIELD_CONFIDENCE <= 1 and 0 < settings.IDENTITY_VISUAL_MIN_CONFIDENCE <= 1):
+        common.append("IDENTITY_MIN_FIELD_CONFIDENCE and IDENTITY_VISUAL_MIN_CONFIDENCE must be above 0 and at most 1")
     if settings.EVIDENCE_PER_ASSET_MAX < 3:
         common.append("EVIDENCE_PER_ASSET_MAX must be at least 3 (front photo, back photo, invoice)")
     if settings.AI_PROVIDER not in ("none", "gemini", "anthropic", "openai", "openai_compatible"):
@@ -165,5 +211,7 @@ def validate_production_settings() -> None:
         problems.append("SEED_DEMO_DATA must be false in production")
     if settings.AI_VERIFY_MODE == "dev_simulation":
         problems.append("AI_VERIFY_MODE=dev_simulation must not be used in production (it does not analyse images)")
+    if settings.IDENTITY_GATE != "on":
+        problems.append("IDENTITY_GATE must be on in production (device identity must be verified before damage assessment)")
     if problems:
         raise RuntimeError("Unsafe production configuration: " + "; ".join(problems))

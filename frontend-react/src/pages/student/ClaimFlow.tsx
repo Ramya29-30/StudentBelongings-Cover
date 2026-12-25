@@ -1,13 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Camera, Loader2, Upload } from 'lucide-react';
+import { Camera, Loader2 } from 'lucide-react';
 import { api, errMsg } from '../../api';
 import type { AssetV3, Capabilities, Category, ClaimV3 } from '../../types3';
 import { AiReport, DecisionPanel } from '../../components/Report';
+import { EvidenceUploader } from '../../components/EvidenceUploader';
+import { IdentityReport, StaffIdentityPanel } from '../../components/IdentityReport';
 import { Async, Badge, ErrorBox, Field, Notice, Select, Table, TextArea, money, today, useAction, useLoad, usePageTitle } from '../../ui';
 
-const STEPS = ['Select asset', 'Incident details', 'Upload photos', 'Submit claim', 'AI verification', 'AI report', 'Decision'];
+const STEPS = ['Select asset', 'Incident details', 'Upload photos', 'Submit claim', 'Identity and photo review', 'Report', 'Decision'];
 export function Stepper({ step }: { step: number }) {
   return (
     <ol className="stepper" aria-label="Claim progress">
@@ -78,29 +80,17 @@ export function ClaimWorkspace({ staff = false, backTo = '/student/claims' }: { 
   const { id } = useParams();
   const claim = useLoad(() => api<ClaimV3>(`/v2/claims/${id}`), [id]);
   const caps = useLoad(() => api<Capabilities>('/v2/ai/capabilities').catch(() => null), []);
-  const [files, setFiles] = useState<File[]>([]);
-  const [previews, setPreviews] = useState<string[]>([]);
   const [verifying, setVerifying] = useState(false);
   const [err, setErr] = useState('');
   const [reason, setReason] = useState('');
-  const [inputKey, setInputKey] = useState(0);
   const { run, busy } = useAction();
   usePageTitle(claim.data ? `Claim ${claim.data.claim_number}` : 'Claim');
-  useEffect(() => { const u = files.map(f => URL.createObjectURL(f)); setPreviews(u); return () => u.forEach(x => URL.revokeObjectURL(x)); }, [files]);
   const c = claim.data;
   const open = c && (c.status === 'Submitted' || c.status === 'More Evidence Required');
+  const hasFront = !!c?.images?.some(i => i.role === 'front');
+  const hasBack = !!c?.images?.some(i => i.role === 'back');
   const step = !c ? 3 : open ? (c.images?.length ? 4 : 3) : verifying ? 5 : c.status === 'Exceptional Review Required' || c.status === 'Rejected' || c.status === 'Settled' || c.status === 'Approved' ? 7 : 6;
 
-  const upload = async () => {
-    if (!c) return;
-    setErr('');
-    for (const f of files) {
-      const form = new FormData(); form.set('file', f);
-      try { await api(`/v2/claims/${c.id}/images`, { method: 'POST', form }); } catch (e) { setErr(`${f.name}: ${errMsg(e)}`); claim.reload(); return; }
-    }
-    setFiles([]); setInputKey(k => k + 1);
-    claim.reload();
-  };
   const verify = async () => {
     if (!c) return;
     setVerifying(true); setErr('');
@@ -122,17 +112,18 @@ export function ClaimWorkspace({ staff = false, backTo = '/student/claims' }: { 
           {caps.data?.effective_mode === 'development_simulation' && open && <Notice kind="warn">Development simulation is on: photos will be checked for quality and duplicates, but damage will be assumed from your form.</Notice>}
           {caps.data && caps.data.effective_mode === 'limited' && open && !staff && <Notice kind="info">{caps.data.note}</Notice>}
           {!staff && open && (
-            <section className="card" aria-labelledby="up-h">
-              <h2 id="up-h" style={{ marginTop: 0 }}>{x.status === 'More Evidence Required' ? 'More evidence is needed' : 'Step 3: upload damage photos'}</h2>
+            <section aria-labelledby="up-h">
+              <h2 id="up-h">{x.status === 'More Evidence Required' ? 'More evidence is needed' : 'Step 3: upload your evidence'}</h2>
               {x.status === 'More Evidence Required' && x.decision_reason && <Notice kind="warn">{x.decision_reason}</Notice>}
-              <p className="muted">Up to 5 JPEG or PNG photos, 8 MB each. Show the damaged area close up and the whole item in good light.</p>
-              {(x.images ?? []).length > 0 && <div className="thumbs">{x.images?.map(im => <img key={im.id} src={`/api/v2/claims/${x.id}/images/${im.id}/file`} alt={`Uploaded ${im.original_name}`} />)}</div>}
-              <Field label="Add photos" type="file" accept=".jpg,.jpeg,.png" multiple key={inputKey} onChange={e => setFiles(Array.from(e.target.files ?? []))} />
-              {previews.length > 0 && <div className="thumbs">{previews.map((u, i) => <img key={u} src={u} alt={`Selected ${files[i]?.name}`} />)}</div>}
+              {x.status === 'More Evidence Required' && x.identity && x.identity.report.D_next_steps.actions.length > 0 && (
+                <Notice kind="warn"><strong>{x.identity.report.D_next_steps.summary}</strong><ul>{x.identity.report.D_next_steps.actions.map((a, i) => <li key={i}>{a.text}</li>)}</ul></Notice>)}
+              <p className="muted">We already hold the details of your registered device, so you do not need to enter them again. JPEG or PNG, up to 8 MB each, at least 320 pixels on the short side.</p>
+              <EvidenceUploader claimId={x.id} images={x.images ?? []} onChanged={claim.reload} disabled={verifying}
+                problems={Object.fromEntries((x.identity?.report.D_next_steps.replace_photographs ?? []).map(r => [r.role, r.instruction]))} />
               <ErrorBox message={err} />
               <div className="row">
-                <button type="button" className="secondary" disabled={!files.length || busy} onClick={() => void upload()}><Upload size={16} aria-hidden="true" /> Upload {files.length || ''} photo{files.length === 1 ? '' : 's'}</button>
-                <button type="button" disabled={!(x.images ?? []).length || verifying} onClick={() => void verify()}><Camera size={16} aria-hidden="true" /> Submit claim for AI verification</button>
+                <button type="button" disabled={!hasFront || !hasBack || verifying} onClick={() => void verify()}><Camera size={16} aria-hidden="true" /> Submit claim for verification</button>
+                {(!hasFront || !hasBack) && <span className="hint">The front and back photographs are both required{!hasFront && !hasBack ? '' : !hasFront ? ' (front is missing)' : ' (back is missing)'}.</span>}
               </div>
             </section>)}
           {verifying && <Notice><Loader2 className="spin" size={16} aria-hidden="true" /> <span role="status">Verifying your photos and checking the policy rules. This usually takes a few seconds.</span></Notice>}
@@ -141,7 +132,9 @@ export function ClaimWorkspace({ staff = false, backTo = '/student/claims' }: { 
             ? <Notice kind="info"><strong>Waiting for a staff member to confirm.</strong> Your photos and the policy checks passed. Nothing is paid until a person confirms the claim, because the AI report is never the authority for a payout.</Notice>
             : <Notice kind="warn"><strong>Referred for manual review.</strong> A staff member will look at your claim. This is not a rejection and not a finding of fraud. {x.decision_reason}</Notice>)}
           {!verifying && x.status === 'Settled' && <Notice kind="ok"><strong>Claim approved and settled (simulated).</strong> Payable amount {money(x.payable_amount)}.</Notice>}
-          {x.report && <AiReport claim={x} />}
+          {x.identity && <IdentityReport run={x.identity} />}
+          {staff && x.identity && <StaffIdentityPanel claim={x} run={x.identity} onChanged={claim.reload} />}
+          { x.report && <AiReport claim={x} canAnalyze={staff} /> }
           <DecisionPanel d={x.decision} claim={x} />
           {staff && x.status === 'Exceptional Review Required' && (
             <section className="card" aria-labelledby="rv-h"><h2 id="rv-h" style={{ marginTop: 0 }}>Exceptional review decision</h2>
@@ -164,7 +157,7 @@ export function ClaimsList({ staff = false, detailBase = '/student/claims', only
     <>
       <div className="row spread"><h1>{only ? 'Exceptional reviews' : staff ? 'Claims' : 'My claims'}</h1>{!staff && <Link className="btn" to="/student/claims/new">New claim</Link>}</div>
       <Async state={list}>{rows => rows.length === 0 ? <Notice>{only ? 'No claims are waiting for review.' : 'No claims yet.'}</Notice> : (
-        <Table caption="Claims" head={['Claim', ...(staff ? ['Student'] : []), 'Asset', 'Date', 'AI result', 'Policy decision', 'Status', 'Payable']} numCols={[staff ? 7 : 6]}>
+        <Table caption="Claims" head={['Claim', ...(staff ? ['Student'] : []), 'Asset', 'Date', 'Review result', 'Policy decision', 'Status', 'Payable']} numCols={[staff ? 7 : 6]}>
           {rows.map(c => <tr key={c.id}><td><Link to={`${detailBase}/${c.id}`}>{c.claim_number}</Link></td>{staff && <td>{c.claimant_name}</td>}<td>{c.asset_name}</td><td>{c.incident_date}</td>
             <td>{c.ai_workflow_outcome || c.ai_outcome || '-'}</td><td>{c.decision_outcome || '-'}</td><td><Badge text={c.status} /></td><td className="num">{money(c.payable_amount)}</td></tr>)}
         </Table>)}</Async>

@@ -21,7 +21,7 @@ export function About() {
     <Page title="About">
       <p>StudentBelongings Cover is an academic prototype that shows how affordable belongings protection for college students could work. It covers six categories of everyday items and walks through the whole journey: registering an item, getting a quote, buying a simulated policy, filing a claim with photos, and seeing the result.</p>
       <h2>Two separate AI systems</h2>
-      <p>CoverMate AI is a language model that explains insurance and your own policy in simple words. The damage check is a separate computer vision process that reviews claim photos and writes an evidence report. Neither one decides a claim. A rules engine does, and uncertain cases go to a person.</p>
+      <p>CoverMate is a language model that explains insurance and your own policy in simple words. The damage check is a separate computer vision process that reviews claim photos and writes an evidence report. Neither one decides a claim. A rules engine does, and uncertain cases go to a person.</p>
       <h2>What this is not</h2>
       <p>It is not a licensed insurer. Policies, payments and settlements are simulated, and prices and limits are sample values.</p>
     </Page>
@@ -54,7 +54,7 @@ export function Disclaimer() {
         <li>StudentBelongings Cover is not a licensed insurer and issues no real policies.</li>
         <li>Premiums, coverage limits, deductibles, repair costs and finance figures are sample values chosen for demonstration. They are not validated actuarial projections and do not guarantee any profit or payout.</li>
         <li>Payments and settlements are simulated. No card, bank or payment gateway is used and no money moves.</li>
-        <li>AI output can be wrong. The damage check reviews visual evidence only and cannot prove ownership or that a person is telling the truth. CoverMate AI explains information and does not decide claims. Official figures and decisions are the ones shown on your Policy and Claim pages.</li>
+        <li>AI output can be wrong. The damage check reviews visual evidence only and cannot prove ownership or that a person is telling the truth. CoverMate explains information and does not decide claims. Official figures and decisions are the ones shown on your Policy and Claim pages.</li>
         <li>Cover, where described, pays the assessed loss up to the maximum coverage after any deductible. It is not a refund of the purchase price.</li>
       </ul>
     </Page>

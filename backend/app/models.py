@@ -505,6 +505,11 @@ class ClaimImage(Base):
     quality: Mapped[dict] = mapped_column(JSON, default=dict)
     exif: Mapped[dict] = mapped_column(JSON, default=dict)
     uploaded_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    # v5: which evidence slot the photograph fills. Rows created before v5 are "additional" (the old generic upload).
+    role: Mapped[str] = mapped_column(String(12), default="additional", server_default="additional")  # front | back | additional
+    # A replaced or removed photograph is never deleted: earlier verification runs reference it, so it is only marked as superseded.
+    superseded_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    superseded_reason: Mapped[str] = mapped_column(String(20), default="", server_default="")  # replaced | removed
 
 
 class AIVerificationReport(Base):
@@ -583,7 +588,7 @@ class RiskReserve(Base):
 
 
 class ChatConversation(Base):
-    """A CoverMate AI conversation. Always read through (public_id AND user_id) so one user can never open another's."""
+    """A CoverMate conversation. Always read through (public_id AND user_id) so one user can never open another's."""
     __tablename__ = "chat_conversations"
     id: Mapped[int] = mapped_column(primary_key=True)
     public_id: Mapped[str] = mapped_column(String(36), unique=True, index=True)
@@ -608,3 +613,68 @@ class ChatMessage(Base):
     meta: Mapped[dict] = mapped_column(JSON, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now, index=True)
     conversation: Mapped[ChatConversation] = relationship(back_populates="messages")
+
+
+class IdentityExtraction(Base):
+    """Cache of what the vision provider READ from one photograph (keyed by file hash, prompt version and model). Registration photographs are read once and reused;
+    every verification run still points at the rows it used, so a report can always be traced to the exact image and reading."""
+    __tablename__ = "identity_extractions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source: Mapped[str] = mapped_column(String(14))  # registration | claim
+    source_id: Mapped[int] = mapped_column(Integer, index=True)  # asset_evidence.id or claim_images.id
+    sha256: Mapped[str] = mapped_column(String(64), index=True)
+    prompt_version: Mapped[str] = mapped_column(String(12))
+    provider: Mapped[str] = mapped_column(String(20), default="")
+    model: Mapped[str] = mapped_column(String(80), default="")
+    result: Mapped[dict] = mapped_column(JSON, default=dict)  # raw OCR text, normalised values, confidence per field (staff only)
+    serial_fingerprint: Mapped[str] = mapped_column(String(16), default="", server_default="", index=True)  # keyed hash of the normalised serial, for cross-claim reuse checks
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
+class IdentityVerificationRun(Base):
+    """One immutable device-identity verification (history is never overwritten)."""
+    __tablename__ = "identity_verification_runs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    claim_id: Mapped[int] = mapped_column(ForeignKey("claims.id"), index=True)
+    asset_id: Mapped[int] = mapped_column(ForeignKey("assets.id"), index=True)
+    run: Mapped[int] = mapped_column(Integer, default=1)
+    trigger: Mapped[str] = mapped_column(String(20), default="student_submit")  # student_submit | staff_rerun
+    status: Mapped[str] = mapped_column(String(26), index=True)  # VERIFIED | PARTIALLY_VERIFIED | MISMATCH | INSUFFICIENT_EVIDENCE | MANUAL_REVIEW_REQUIRED
+    scenario: Mapped[str] = mapped_column(String(40), default="")
+    confidence: Mapped[float | None] = mapped_column(Numeric(5, 3), nullable=True)
+    damage_allowed: Mapped[bool] = mapped_column(Boolean, default=False)
+    image_refs: Mapped[list] = mapped_column(JSON, default=list)  # [{role, source, image_id, sha256, name}] claim and registration images used
+    report: Mapped[dict] = mapped_column(JSON, default=dict)  # full structured report (staff view); students receive a redacted copy
+    model_info: Mapped[dict] = mapped_column(JSON, default=dict)
+    provider_calls: Mapped[int] = mapped_column(Integer, default=0)
+    processing_ms: Mapped[int] = mapped_column(Integer, default=0)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
+class IdentityReview(Base):
+    """A staff member's manual identity determination for a run. Advisory input to the claim review: it never approves, rejects or pays a claim."""
+    __tablename__ = "identity_reviews"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    claim_id: Mapped[int] = mapped_column(ForeignKey("claims.id"), index=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("identity_verification_runs.id"), index=True)
+    reviewer_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    decision: Mapped[str] = mapped_column(String(20))  # confirm_identity | reject_identity | request_new_photos
+    note: Mapped[str] = mapped_column(String(1000), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
+class DamageAssessmentRun(Base):
+    """Advisory vision-model damage observations. Only created when device identity was sufficiently established; never overwritten."""
+    __tablename__ = "damage_assessment_runs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    claim_id: Mapped[int] = mapped_column(ForeignKey("claims.id"), index=True)
+    identity_run_id: Mapped[int] = mapped_column(ForeignKey("identity_verification_runs.id"), index=True)
+    run: Mapped[int] = mapped_column(Integer, default=1)
+    trigger: Mapped[str] = mapped_column(String(20), default="student_submit")  # student_submit | staff
+    status: Mapped[str] = mapped_column(String(20))  # Assessed | Unable to assess
+    identity_basis: Mapped[str] = mapped_column(String(30), default="")  # VERIFIED | PARTIALLY_VERIFIED | STAFF_CONFIRMED
+    result: Mapped[dict] = mapped_column(JSON, default=dict)  # findings with category, confidence, image reference, explanation, severity
+    model_info: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)

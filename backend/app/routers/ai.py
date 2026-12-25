@@ -55,7 +55,7 @@ def _store(db, user, claim_id, kind, result, evidence_id=None, policy_id=None) -
 def _dict(s: AISuggestion) -> dict:
     return {"id": s.id, "claim_id": s.claim_id, "policy_id": s.policy_id, "kind": s.kind, "is_ai": s.is_ai, "provider": s.provider, "model": s.model,
             "status_note": s.status_note, "evidence_id": s.evidence_id, "content": s.content, "meta": s.meta or {}, "validation_status": s.validation_status, "accepted": s.accepted, "created_at": s.created_at.isoformat(),
-            "label": "AI suggestion (unverified)" if s.is_ai else "Demo fallback - NOT an AI result"}
+            "label": "AI suggestion (unverified)" if s.is_ai else "Demo fallback - NOT an Review result"}
 
 
 def _evidence(db, claim, evidence_id):
@@ -101,13 +101,13 @@ def list_suggestions(cid: int, user: User = Depends(require_roles("assessor", "a
 
 
 def _student_view(d: dict, user: User) -> dict:
-    """Students get the AI-assisted information (clearly labelled) but not provider metadata / raw excerpts."""
+    """Students get the  information (clearly labelled) but not provider metadata / raw excerpts."""
     return {k: v for k, v in d.items() if k not in ("meta",)} if user.role == "student" else d
 
 
 def _student_ok(c, user: User):
     if user.role == "student" and c.status not in ("Draft", "Submitted", "Pending Information"):
-        raise HTTPException(400, "AI-assisted information can only be requested while the claim is open for your input")
+        raise HTTPException(400, " information can only be requested while the claim is open for your input")
 
 
 @router.post("/claims/{cid}/describe-image")

@@ -34,6 +34,22 @@ def anthropic_ok(payload):
 def openai_ok(payload):
     return httpx.Response(200, headers={"x-request-id": "oai_1"}, json={"choices": [{"message": {"content": json.dumps(payload)}}], "usage": {"prompt_tokens": 5, "completion_tokens": 3}})
 
+def gemini_ok(payload):
+    return httpx.Response(
+        200,
+        json={
+            "candidates": [{
+                "content": {
+                    "parts": [{"text": json.dumps(payload)}]
+                },
+                "finishReason": "STOP"
+            }],
+            "usageMetadata": {
+                "promptTokenCount": 11,
+                "candidatesTokenCount": 7
+            }
+        }
+    )
 
 @pytest.fixture()
 def configure(monkeypatch):
@@ -49,7 +65,16 @@ def configure(monkeypatch):
         monkeypatch.setattr(ai, "_sleep", lambda s: prov.sleeps.append(s))
         return prov
     return _cfg
-
+def configure_gemini(monkeypatch, configure, responder):
+    prov = configure("gemini", responder)
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", KEY)
+    monkeypatch.setattr(settings, "GEMINI_MODEL", "gemini-test-model")
+    monkeypatch.setattr(
+        settings,
+        "GEMINI_BASE_URL",
+        "https://generativelanguage.googleapis.com"
+    )
+    return prov
 
 def test_anthropic_structured_output_success_and_request_shape(configure):
     prov = configure("anthropic", lambda n, r: anthropic_ok(GOOD_DESC))
@@ -153,7 +178,7 @@ def test_non_image_and_oversized_files_never_reach_the_provider(configure, monke
 def test_no_provider_configured_uses_labelled_fallback(monkeypatch):
     monkeypatch.setattr(settings, "AI_PROVIDER", "none")
     out = ai.describe_damage(PNG, "image/png", "Laptop", "Theft", "x")
-    assert out["is_ai"] is False and "NOT an AI result" not in out["status_note"] and "DEMO FALLBACK" in out["status_note"] and out["validation_status"] == "n/a"
+    assert out["is_ai"] is False and "NOT an Review result" not in out["status_note"] and "DEMO FALLBACK" in out["status_note"] and out["validation_status"] == "n/a"
     assert ai.status()["configured"] is False
 
 
@@ -184,3 +209,71 @@ def test_admin_test_connection_reports_real_outcome(client, admin, assessor, con
     assert r["ok"] is True and r["model"] == "text-model-x"
     configure("openai", lambda n, r: httpx.Response(401))
     assert client.post("/api/ai/test-connection", headers=admin).json()["ok"] is False
+def test_gemini_text_request(configure, monkeypatch):
+    payload = {
+        "explanation": "The policy covers accidental damage.",
+        "key_points": ["Check exclusions", "Review the deductible"]
+    }
+
+    prov = configure_gemini(
+        monkeypatch,
+        configure,
+        lambda n, r: gemini_ok(payload)
+    )
+
+    out = ai.explain("policy", {"terms": {}})
+
+    assert out["is_ai"] is True
+    assert out["provider"] == "gemini"
+    assert out["model"] == "gemini-test-model"
+
+    req = prov.calls[0]
+    body = json.loads(req.content)
+
+    assert req.headers["x-goog-api-key"] == KEY
+    assert "/v1beta/models/gemini-test-model:generateContent" in str(req.url)
+    assert body["generationConfig"]["responseMimeType"] == "application/json"
+    assert "Return only a valid JSON object" in body["contents"][0]["parts"][0]["text"]
+
+
+def test_gemini_image_request(configure, monkeypatch):
+    prov = configure_gemini(
+        monkeypatch,
+        configure,
+        lambda n, r: gemini_ok(GOOD_DESC)
+    )
+
+    out = ai.describe_damage(
+        PNG, "image/png", "Laptop", "Accidental Damage", "screen cracked"
+    )
+
+    assert out["is_ai"] is True
+    assert out["validation_status"] == "valid"
+
+    req = prov.calls[0]
+    body = json.loads(req.content)
+    parts = body["contents"][0]["parts"]
+
+    assert parts[1]["inlineData"]["mimeType"] == "image/png"
+    assert parts[1]["inlineData"]["data"] == __import__("base64").b64encode(PNG).decode()
+    assert KEY not in str(req.url)
+    assert KEY not in req.content.decode()
+
+
+def test_gemini_invalid_response_uses_fallback(configure, monkeypatch):
+    bad = dict(GOOD_DESC, suggested_damage_type="Invented damage")
+
+    configure_gemini(
+        monkeypatch,
+        configure,
+        lambda n, r: gemini_ok(bad)
+    )
+
+    out = ai.describe_damage(
+        PNG, "image/png", "Laptop", "Accidental Damage", "screen cracked"
+    )
+
+    assert out["is_ai"] is False
+    assert out["validation_status"] == "invalid"
+    assert out["provider"] == "demo-fallback"
+    assert "DEMO FALLBACK" in out["status_note"]

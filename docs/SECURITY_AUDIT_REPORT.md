@@ -49,7 +49,7 @@ Audit date: 2 November 2026. Target: `StudentBelongingsCover_Complete.zip` (back
 **Frontend:** `index.html`, `public/` (favicons, new), `src/App.tsx`, `src/components/Layout.tsx`, `src/pages/Login.tsx`, `src/pages/Legal.tsx` (new), `src/styles.css`; production bundle rebuilt.
 **Tests:** new `test_security_audit.py` (35), `test_repo_hygiene.py` (5), `e2e/tests/launch.spec.ts` (7); changed `test_api.py` and `test_hardening.py` (3 assertions, section 8), `e2e/tests/quality.spec.ts` (WCAG 2.2 tag), `e2e/tests/admin.spec.ts` (flaky selector), `e2e/playwright.config.ts` (optional browser path).
 **Packaging and docs:** `.env.example`, `.gitignore`, `.dockerignore`, `requirements*.txt`, `requirements.lock.txt`, `start.sh`, `start.bat`, `run-tests.bat`, README, `docs/` (this report, `CUSTOM_DOMAIN.md`, API, deployment, testing, limitations). Removed: `frontend-legacy/`.
-Preserved untouched: rules POL-001 to POL-013, the claim calculation engine, policy versioning, audit trail, authentication architecture, AI verification requirements, reserve and payment workflows. No claim is approved or settled automatically.
+Preserved untouched: rules POL-001 to POL-013, the claim calculation engine, policy versioning, audit trail, authentication architecture, Photo review requirements, reserve and payment workflows. No claim is approved or settled automatically.
 
 ## 4. Vulnerabilities that remain (accepted or needing your decision)
 * **Assessor read access to other assessors' submitted claims** is kept because the product has an "All claims" tab. To make it strict, restrict `claim_access` and `list_claims` for assessors to assigned or unassigned claims and remove that tab.

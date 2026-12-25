@@ -70,10 +70,12 @@ test.describe.serial('v4 student, evidence-review and claim journey', () => {
     await page.getByLabel('Type of damage').selectOption({ label: 'Broken screen' });
     await page.getByLabel('Describe the incident').fill('The laptop fell from my desk and the screen cracked.');
     await page.getByRole('button', { name: 'Continue to photos' }).click();
-    await page.getByLabel('Add photos').setInputFiles({ name: 'damage.png', mimeType: 'image/png', buffer: makePng(77) });
-    await page.getByRole('button', { name: /Upload 1 photo/ }).click();
-    await expect(page.getByRole('button', { name: /Submit claim for AI verification/ })).toBeEnabled();
-    await page.getByRole('button', { name: /Submit claim for AI verification/ }).click();
+    await page.getByLabel('Front photograph', { exact: true }).setInputFiles({ name: 'claim-front.png', mimeType: 'image/png', buffer: makePng(77) });
+    await expect(page.getByRole('img', { name: 'Uploaded claim-front.png' })).toBeVisible();
+    await page.getByLabel('Back photograph', { exact: true }).setInputFiles({ name: 'claim-back.png', mimeType: 'image/png', buffer: makePng(78) });
+    await expect(page.getByRole('img', { name: 'Uploaded claim-back.png' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Submit claim for verification/ })).toBeEnabled();
+    await page.getByRole('button', { name: /Submit claim for verification/ }).click();
     await expect(page.getByRole('heading', { name: 'AI damage verification report' })).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText('Development simulation.', { exact: false })).toBeVisible();
     await expect(page.getByText('Waiting for a staff member to confirm.')).toBeVisible();

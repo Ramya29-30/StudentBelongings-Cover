@@ -77,7 +77,7 @@ export function Dashboard() {
           </div>
           {x.premium_due.map(p => (
             <Notice kind="warn" key={p.policy_id}>Premium for {p.period} is due on {p.policy_number}.{' '}
-              <button className="sm" disabled={busy} onClick={() => void run(() => api(`/v2/policies/${p.policy_id}/pay-premium`, { method: 'POST' }), 'Premium paid (simulated).').then(() => d.reload())}>Pay now (simulated)</button></Notice>
+              <button className="sm" disabled={busy} onClick={() => void run(() => api(`/v2/policies/${p.policy_id}/pay-premium`, { method: 'POST' }), 'Premium paid (simulated).').then(() => d.reload())}>Pay now</button></Notice>
           ))}
           <h2>Quick actions</h2>
           <div className="row">
@@ -87,7 +87,7 @@ export function Dashboard() {
           </div>
           <h2>Recent claims</h2>
           {x.recent_claims.length === 0 ? <Notice>No claims yet. If an insured item is damaged, submit a claim with photos and the system verifies the evidence.</Notice> : (
-            <Table caption="Recent claims" head={['Claim', 'Asset', 'AI result', 'Status', 'Payable']} numCols={[4]}>
+            <Table caption="Recent claims" head={['Claim', 'Asset', 'Review result', 'Status', 'Payable']} numCols={[4]}>
               {x.recent_claims.map(c => <tr key={c.id}><td><Link to={`/student/claims/${c.id}`}>{c.claim_number}</Link></td><td>{c.asset_name}</td><td>{c.ai_outcome || '-'}</td><td><Badge text={c.status} /></td><td className="num">{money(c.payable_amount)}</td></tr>)}
             </Table>)}
           <h2>Recent transactions</h2>

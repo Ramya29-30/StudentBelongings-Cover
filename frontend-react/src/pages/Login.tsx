@@ -33,7 +33,7 @@ export default function Login() {
   };
   const denied = (loc.state as { denied?: boolean } | null)?.denied;
   return (
-    <AuthShell heading="Welcome back" blurb="Sign in to manage your belongings, policies and claims, and to ask CoverMate AI about your cover.">
+    <AuthShell heading="Welcome back" blurb="Sign in to manage your belongings, policies and claims, and to ask CoverMate about your cover.">
       <div><h1 style={{ margin: 0 }}>Sign in</h1>
       <p className="muted" style={{ margin: '.2rem 0 0' }}>Academic prototype for student personal belongings insurance.</p></div>
       {notice && <Notice kind="warn">{notice}</Notice>}

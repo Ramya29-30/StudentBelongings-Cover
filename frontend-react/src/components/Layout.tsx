@@ -10,9 +10,9 @@ import { BrandMark } from './Art';
 import CoverMate from './CoverMate';
 
 const NAV: Record<string, [string, string, LucideIcon][]> = {
-  student: [['/student', 'Dashboard', LayoutDashboard], ['/student/assets', 'My assets', Boxes], ['/student/explore', 'Explore plans', Sparkles], ['/student/policies', 'My policies', ShieldCheck], ['/student/claims/new', 'Submit a claim', FilePlus2], ['/student/claims', 'AI verification results', FileCheck2], ['/student/payments', 'Payment history', CreditCard], ['/student/profile', 'Profile', UserCircle]],
+  student: [['/student', 'Dashboard', LayoutDashboard], ['/student/assets', 'My assets', Boxes], ['/student/explore', 'Explore plans', Sparkles], ['/student/policies', 'My policies', ShieldCheck], ['/student/claims/new', 'Submit a claim', FilePlus2], ['/student/claims', 'Photo review results', FileCheck2], ['/student/payments', 'Payment history', CreditCard], ['/student/profile', 'Profile', UserCircle]],
   assessor: [['/assessor', 'Dashboard', LayoutDashboard], ['/assessor/reviews', 'Exceptional reviews', ClipboardList], ['/assessor/claims', 'Manual claims', FileCheck2], ['/assessor/finance', 'Reserves and payments', Landmark], ['/assessor/policies', 'Policies', ShieldCheck], ['/assessor/audit', 'Audit history', History]],
-  admin: [['/admin', 'Overview', LayoutDashboard], ['/admin/categories', 'Categories and plans', Boxes], ['/admin/policy-list', 'Policies', ShieldCheck], ['/admin/evidence', 'Evidence review', ClipboardCheck], ['/admin/claims', 'Claims', FileCheck2], ['/admin/reviews', 'Exceptional reviews', ClipboardList], ['/admin/ai', 'AI verification analytics', BarChart3], ['/admin/financials', 'Financial performance', Gauge], ['/admin/users', 'Users', Users], ['/admin/audit', 'Audit logs', ScrollText], ['/admin/plans', 'Legacy plans', LifeBuoy], ['/admin/legacy-claims', 'Legacy claims', FileCheck2], ['/admin/finance', 'Legacy reserves', Landmark], ['/admin/settings', 'Settings', Settings]],
+  admin: [['/admin', 'Overview', LayoutDashboard], ['/admin/categories', 'Categories and plans', Boxes], ['/admin/policy-list', 'Policies', ShieldCheck], ['/admin/evidence', 'Evidence review', ClipboardCheck], ['/admin/claims', 'Claims', FileCheck2], ['/admin/reviews', 'Exceptional reviews', ClipboardList], ['/admin/ai', 'Photo review analytics', BarChart3], ['/admin/financials', 'Financial performance', Gauge], ['/admin/users', 'Users', Users], ['/admin/audit', 'Audit logs', ScrollText], ['/admin/plans', 'Legacy plans', LifeBuoy], ['/admin/legacy-claims', 'Legacy claims', FileCheck2], ['/admin/finance', 'Legacy reserves', Landmark], ['/admin/settings', 'Settings', Settings]],
 };
 
 export default function Layout() {
@@ -30,7 +30,7 @@ export default function Layout() {
     <>
       <a className="skip" href="#main">Skip to main content</a>
       <header className="top">
-        <a href="/" className="brand"><BrandMark size={30} /><span>StudentBelongings Cover<small>Academic prototype. Simulated payments and settlements.</small></span></a>
+        <a href="/" className="brand"><BrandMark size={30} /><span>StudentBelongings Cover<small>Student belongings protection.</small></span></a>
         <div className="userbox">
           <span>{user.full_name}</span><span className="role-chip">{user.role}</span>
           <button className="secondary sm" onClick={() => void signOut()}>Sign out</button>

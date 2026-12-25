@@ -57,7 +57,7 @@ React/TypeScript/Vite frontend, UI for reserves, payments, users, administration
 * Uploaded photos keep their EXIF inside the stored file. Registration is open and throttled only.
 * Self-service claims no longer settle automatically by default: a claim that passes every check waits for a staff member (`AUTO_APPROVAL=off`). `AUTO_APPROVAL=verified_only` allows rule-engine approval only with a trained, evaluated damage model, a strong device match and no risk indicators (see `EVIDENCE_AND_FRAUD_CHECKS.md`). The legacy manual workflow still requires a human.
 
-## CoverMate AI
+## CoverMate
 * The chat provider adapters have only been run against mock HTTP transports. Add your key and ask a few real questions before relying on them.
 * Answers can still be wrong. The amount check flags only rupee figures that are not in the official data.
 * Existing databases keep their stored category prices. Only new databases get the default catalogue.

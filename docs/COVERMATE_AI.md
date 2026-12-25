@@ -1,6 +1,6 @@
-# CoverMate AI
+# CoverMate
 
-CoverMate AI is the generative chatbot. It is a language model (LLM), separate from the computer vision damage check described in `AI_VERIFICATION.md`. It explains insurance and the signed-in student's own policies and claims in simple language. It never decides a claim.
+CoverMate is the generative chatbot. It is a language model (LLM), separate from the computer vision damage check described in `AI_VERIFICATION.md`. It explains insurance and the signed-in student's own policies and claims in simple language. It never decides a claim.
 
 ## How a message is handled
 
@@ -16,7 +16,7 @@ Student types a question
   -> the answer is saved to the conversation and shown in the window
 ```
 
-Every new message is sent to the configured model. There is no list of stored answers, no keyword matching and no canned fallback text anywhere in the chat path. If the provider is not configured or cannot be reached, the student sees exactly: `CoverMate AI is temporarily unavailable. Please try again later.`
+Every new message is sent to the configured model. There is no list of stored answers, no keyword matching and no canned fallback text anywhere in the chat path. If the provider is not configured or cannot be reached, the student sees exactly: `CoverMate is temporarily unavailable. Please try again later.`
 
 ## Endpoints
 

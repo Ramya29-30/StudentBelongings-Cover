@@ -1,6 +1,6 @@
 """Automated policy-rule engine for the self-service claim flow.
 
-Deliberately SEPARATE from AI verification: the AI report is one input (check 9). Hard policy failures reject with the rule that caused
+Deliberately SEPARATE from Photo review: the AI report is one input (check 9). Hard policy failures reject with the rule that caused
 it; uncertainty or risk routes to Exceptional Review, never to automatic rejection; only fully clean claims are approved.
 `evaluate()` is a pure function over a plain dict so every rule can be unit-tested.
 """

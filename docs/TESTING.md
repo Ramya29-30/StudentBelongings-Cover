@@ -53,3 +53,10 @@ For Playwright, `run-e2e.bat` installs the browser and dependencies. If browser 
 - PostgreSQL migration, Docker build, accessibility scan, penetration test and load test.
 
 Do not report any of these as complete until the corresponding command or review has actually been run and its output retained.
+
+## v5 device identity verification tests
+* `backend/tests/test_identity.py` (27 tests): the 15 specified scenarios at API level (verified device, same brand different model, Dell for a registered Lenovo, same model with conflicting serial, unreadable label, missing front, missing back, low-resolution and blurry photographs, duplicate/reused photographs, damage on the same device, damage on a different device, provider failure, student access to assessor endpoints, assessor manual review, history preservation) plus unit tests of normalisation, masking, and the rule that a model match or ORB agreement alone never verifies a device. Provider traffic is a protocol-level mock scripted by the test per image; it does not prove a live Gemini key works.
+* `backend/tests/test_migrations.py::test_0007_*`: the identity tables are added and existing claim photographs become role `additional`.
+* `frontend-react/src/test/identity.test.tsx` (10 tests): three upload sections and their instructions, upload progress, refused files (type, size, resolution, server refusal) never dropped silently, remove/replace, six-photo limit, report sections A to D, masked identifiers, damage findings, staff identity review.
+* `tests/conftest.py` switches the gate off for the pre-v5 test modules (they test earlier pipeline stages with a single generic photograph); `test_identity.py` runs with the gate on.
+* `e2e/tests/v3.spec.ts` was updated for the new upload sections; Playwright browsers were not available where this change was made, so it was not run.

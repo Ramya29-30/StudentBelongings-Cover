@@ -192,7 +192,7 @@ footer.site ul{list-style:none;margin:0 0 .4rem;padding:0;gap:1.25rem}
 .pub-footer .fine{border-top:1px solid rgba(255,255,255,.2);margin-top:2rem;padding-top:1.2rem;font-size:.9rem;color:#b9c8e2}
 .empty{background:#fff;border:1px dashed var(--line-strong);border-radius:var(--radius-lg);padding:1.4rem;color:var(--muted)}
 
-/* ---------- CoverMate AI widget ---------- */
+/* ---------- CoverMate widget ---------- */
 .cm-fab{position:fixed;right:1.25rem;bottom:1.25rem;z-index:70;display:flex;align-items:center;gap:.55rem;padding:.8rem 1.1rem;background:var(--teal-dark);border-color:var(--teal-dark);box-shadow:var(--shadow-lg);border-radius:var(--radius-lg)}
 .cm-fab:hover:not(:disabled){background:#095b54;border-color:#095b54}
 .cm-panel{position:fixed;right:1.25rem;bottom:1.25rem;z-index:80;width:min(25rem,calc(100vw - 2rem));height:min(36rem,calc(100vh - 2.5rem));background:#fff;border:1px solid var(--line-strong);border-radius:var(--radius-lg);box-shadow:var(--shadow-lg);display:flex;flex-direction:column;overflow:hidden}
@@ -245,3 +245,13 @@ footer.site ul{list-style:none;margin:0 0 .4rem;padding:0;gap:1.25rem}
   .cm-fab span{display:none}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+/* ---- evidence uploader and identity report */
+.upload-sections { display: grid; gap: 1rem; }
+.upload-item { display: flex; gap: 1rem; align-items: center; margin: .5rem 0; flex-wrap: wrap; }
+.upload-item img { width: 96px; height: 72px; object-fit: cover; border: 1px solid var(--line-strong); border-radius: 4px; }
+.upload-item progress { width: 160px; vertical-align: middle; }
+.cmp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem; }
+.id-status { display: inline-flex; gap: .4rem; align-items: center; font-weight: 600; }
+.photo-pair { display: flex; gap: .75rem; flex-wrap: wrap; }
+.photo-pair img { max-width: 220px; max-height: 160px; border: 1px solid var(--line-strong); border-radius: 4px; }

@@ -41,7 +41,7 @@ export const login = async (username: string, password: string): Promise<Session
   setCsrf(r.csrf_token);
   return { ...r.user, csrf_token: r.csrf_token, expires_at: r.expires_at };
 };
-/** POST that returns the raw streaming Response (used by CoverMate AI's server-sent events). Same cookie + CSRF rules as api(). */
+/** POST that returns the raw streaming Response (used by CoverMate's server-sent events). Same cookie + CSRF rules as api(). */
 export async function apiStream(path: string, body: unknown): Promise<Response> {
   let res: Response;
   try {
@@ -52,6 +52,25 @@ export async function apiStream(path: string, body: unknown): Promise<Response> 
   if (res.status === 401) onUnauthorized();
   if (!res.ok) { const data = await res.json().catch(() => ({})); throw new ApiError(messageFrom(data, res.status), res.status); }
   return res;
+}
+/** Multipart upload with real progress events (fetch cannot report upload progress). Same cookie + CSRF rules as api(). */
+export function uploadFile<T = any>(path: string, form: FormData, onProgress?: (percent: number) => void): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api' + path);
+    xhr.withCredentials = true;
+    if (csrf) xhr.setRequestHeader('X-CSRF-Token', csrf);
+    xhr.upload.onprogress = e => { if (e.lengthComputable && onProgress) onProgress(Math.round((100 * e.loaded) / e.total)); };
+    xhr.onload = () => {
+      let data: any = {};
+      try { data = JSON.parse(xhr.responseText || '{}'); } catch { /* non-JSON error body */ }
+      if (xhr.status === 401) onUnauthorized();
+      if (xhr.status >= 200 && xhr.status < 300) resolve(data as T);
+      else reject(new ApiError(messageFrom(data, xhr.status), xhr.status));
+    };
+    xhr.onerror = () => reject(new ApiError('Cannot reach the server. Check that the backend is running.', 0));
+    xhr.send(form);
+  });
 }
 export const evidenceUrl = (claimId: number, evId: number) => `/api/claims/${claimId}/evidence/${evId}/file`;
 export const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));

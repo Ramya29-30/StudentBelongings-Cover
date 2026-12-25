@@ -1,4 +1,4 @@
-"""LLM provider layer for CoverMate AI.
+"""LLM provider layer for CoverMate.
 
 One small interface, four adapters. The chatbot (covermate.py / routers/chat.py) only talks to `get_provider()`, so changing AI_PROVIDER in
 .env switches the model vendor without touching any chatbot code.
@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import logging
+
 import time
 from dataclasses import dataclass
 from typing import Iterator, Protocol

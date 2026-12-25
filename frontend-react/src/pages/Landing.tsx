@@ -14,9 +14,9 @@ const WHY = [
   { icon: BadgeIndianRupee, title: 'Affordable monthly premiums', text: 'Pay a small amount each month for each belonging you insure. Every price is shown before you buy.' },
   { icon: ShieldCheck, title: 'Protection for eligible belongings', text: 'Laptops, phones, tablets, earbuds, bicycles and smartwatches that meet the minimum purchase value can be covered.' },
   { icon: FileCheck2, title: 'Simple claim submission', text: 'Tell us what happened, add clear photos, and follow the claim from submission to result.' },
-  { icon: ScanSearch, title: 'AI-assisted damage verification', text: 'A computer vision check reviews your photos and writes a report that explains what it could and could not see.' },
+  { icon: ScanSearch, title: ' damage verification', text: 'A computer vision check reviews your photos and writes a report that explains what it could and could not see.' },
   { icon: Scale, title: 'Transparent coverage limits', text: 'Each policy states its maximum coverage, deductible and exclusions. Cover is for the loss, up to the limit, not the full price you paid.' },
-  { icon: Bot, title: 'Easy-to-understand information', text: 'CoverMate AI explains insurance words and your own policy in everyday language.' },
+  { icon: Bot, title: 'Easy-to-understand information', text: 'CoverMate explains insurance words and your own policy in everyday language.' },
 ];
 
 const STEPS: [string, string, boolean?][] = [
@@ -26,7 +26,7 @@ const STEPS: [string, string, boolean?][] = [
   ['Select a plan', 'See the premium, coverage limit, deductible and exclusions before you decide.'],
   ['Activate the simulated policy', 'No real money moves. This is an academic prototype.'],
   ['Submit a claim', 'If damage happens, describe the incident and upload photos.'],
-  ['Receive AI-assisted verification', 'Image checks produce an explainable evidence report.', true],
+  ['Receive  verification', 'Image checks produce an explainable evidence report.', true],
   ['Track the outcome', 'Rules decide the claim, uncertain cases go to a person, and you can see every step.'],
 ];
 
@@ -130,16 +130,16 @@ export default function Landing() {
         <section className="section dark" id="covermate" aria-labelledby="cm-h">
           <div className="wrap ai-split">
             <div>
-              <span className="eyebrow">CoverMate AI</span>
+              <span className="eyebrow">CoverMate</span>
               <h2 id="cm-h">Insurance Terms Too Complicated? Just Ask AI.</h2>
-              <p>Understand your insurance coverage, exclusions, premiums, and claim process in simple language. CoverMate AI helps explain complicated insurance terms in a way students can understand.</p>
+              <p>Understand your insurance coverage, exclusions, premiums, and claim process in simple language. CoverMate helps explain complicated insurance terms in a way students can understand.</p>
               <p>It answers new questions as you ask them, remembers what you just talked about, and reads your own policy and claims to explain them. It never decides a claim.</p>
               <Link className="btn lg on-dark" to={user ? `/${user.role}` : '/login'}><Sparkles size={18} aria-hidden="true" />Try AI assistant</Link>
             </div>
-            <div className="chat-preview" role="group" aria-label="Preview of the CoverMate AI chat window">
-              <header><Bot size={20} aria-hidden="true" />CoverMate AI</header>
+            <div className="chat-preview" role="group" aria-label="Preview of the CoverMate chat window">
+              <header><Bot size={20} aria-hidden="true" />CoverMate</header>
               <div className="msgs">
-                <div className="cm-msg ai">Hi! I'm CoverMate AI. Insurance terms can be confusing, but don't worry. Ask me anything about your coverage, policy, premiums, exclusions, or claims. I'll explain everything in simple language.</div>
+                <div className="cm-msg ai">Hi! I'm CoverMate. Insurance terms can be confusing, but don't worry. Ask me anything about your coverage, policy, premiums, exclusions, or claims. I'll explain everything in simple language.</div>
               </div>
               <div className="chips">
                 {['What is insurance?', 'What is a deductible?', 'Why might a claim be rejected?'].map(q => <Link key={q} className="cm-chip btn secondary sm" to={user ? `/${user.role}` : '/login'}>{q}</Link>)}

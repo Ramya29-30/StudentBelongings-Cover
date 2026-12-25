@@ -42,7 +42,7 @@ describe('sign in and role based navigation', () => {
     expect(await screen.findByText('Registered students')).toBeInTheDocument();
     expect(screen.getByText(/1 claim\(s\) need an exceptional review/)).toBeInTheDocument();
     const nav = screen.getByRole('navigation', { name: 'Main' });
-    for (const n of ['Categories and plans', 'AI verification analytics', 'Financial performance', 'Exceptional reviews', 'Settings']) expect(within(nav).getByRole('link', { name: n })).toBeInTheDocument();
+    for (const n of ['Categories and plans', 'Photo review analytics', 'Financial performance', 'Exceptional reviews', 'Settings']) expect(within(nav).getByRole('link', { name: n })).toBeInTheDocument();
     expect(within(nav).queryByRole('link', { name: 'Submit a claim' })).toBeNull();
   });
 });
@@ -168,7 +168,7 @@ describe('claim submission and AI report', () => {
     expect(screen.getByRole('img', { name: /Uploaded photo a.png/ })).toHaveAttribute('src', '/api/v2/claims/11/images/1/file');
     expect(screen.getByText(/Simulated settlement SET-1/)).toBeInTheDocument();
     expect(screen.getByRole('table', { name: 'Claim amount calculation' }) ?? screen.getByText('Payable amount')).toBeTruthy();
-    expect(screen.getByText(/AI verification and the decision are separate steps/)).toBeInTheDocument();
+    expect(screen.getByText(/Photo review and the decision are separate steps/)).toBeInTheDocument();
   });
 
   it('lets staff approve or reject an exceptional review only with a reason', async () => {

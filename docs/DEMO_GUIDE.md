@@ -12,7 +12,7 @@ Windows: double-click `start.bat` (first run creates a virtual environment, inst
 | Assessor | `assessor` | `assessor123` |
 Or create your own student on the Register page.
 
-`.env` ships with `AI_VERIFY_MODE=dev_simulation`, so the whole claim workflow can be shown without a damage model. **Say so out loud in the demo**: asset and damage are assumed from the form in this mode (a yellow banner says it on the claim and report screens); quality, duplicate and metadata checks are real.
+Set `AI_VERIFY_MODE=dev_simulation` in `.env` for a demo without a model (the default in `.env.example` is now `auto`), so the whole claim workflow can be shown without a damage model. **Say so out loud in the demo**: asset and damage are assumed from the form in this mode (a yellow banner says it on the claim and report screens); quality, duplicate and metadata checks are real.
 
 ## 1. Student workflow (about 6 minutes)
 1. Register a new student (or sign in as `riya`).
@@ -39,9 +39,9 @@ Overview; Categories and plans (edit the Earbuds premium, note that existing pol
 ## 5. Explaining profitability to faculty
 Premium income pays for four things: expected claims, operating costs, AI and technology costs, and a risk reserve; the rest is surplus. Open Financial performance, then the scenario calculator: 1,000 students at ₹79 is ₹79,000 a month; with ₹40,000 expected claims, ₹12,000 operating, ₹5,000 AI and technology and ₹10,000 reserve, the surplus is ₹12,000 (15.2%). Raise expected claims to ₹70,000 and watch the deficit warning appear. Show the break-even loss ratio (65.8% here): the share of premium that can go to claims before the surplus is zero. Say clearly that these are sample assumptions, not actuarial projections, and no profit is guaranteed. The seeded demo data is only eight policies, so its own charts show a deficit; that is the point of scale in the scenario.
 
-## CoverMate AI demo
-Needs a provider key in `.env` (`AI_PROVIDER=gemini`, `GEMINI_API_KEY`, `GEMINI_MODEL`) and internet access. Without a key the chat window shows "CoverMate AI is temporarily unavailable. Please try again later." That is the correct behaviour, not a fault.
-1. Sign in as `riya`, click **CoverMate AI** (bottom right).
+## CoverMate demo
+Needs a provider key in `.env` (`AI_PROVIDER=gemini`, `GEMINI_API_KEY`, `GEMINI_MODEL`) and internet access. Without a key the chat window shows "CoverMate is temporarily unavailable. Please try again later." That is the correct behaviour, not a fault.
+1. Sign in as `riya`, click **CoverMate** (bottom right).
 2. Ask something general and unscripted: "why do insurance companies collect premiums?", then "I still don't get it" (it should explain differently), then "so will I get all the money?".
 3. Pick a policy in the chat's Policy menu and press **Explain this policy**. The figures in the answer should match the Policy page exactly. If they do not, the Policy page is right.
 4. Ask "can I ask you something unrelated to insurance?" and a question about a claim (for example why `CLM-2026-01005` was settled for that amount).

@@ -169,11 +169,11 @@ function EvaluationCard({ m }: { m: An }) {
 }
 
 export function AiAnalytics() {
-  usePageTitle('AI verification analytics');
+  usePageTitle('Photo review analytics');
   const a = useLoad(() => api<An>('/v2/ai/analytics'), []);
   return (
     <>
-      <h1>AI verification analytics</h1>
+      <h1>Photo review analytics</h1>
       <Async state={a}>{x => {
         const dist = Object.entries(Object.keys(x.damage_distribution_detected).length ? x.damage_distribution_detected : x.damage_distribution_declared).map(([name, value]) => ({ name, value }));
         const wf = x.workflow_outcomes;

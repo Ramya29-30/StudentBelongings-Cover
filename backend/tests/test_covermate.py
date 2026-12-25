@@ -1,4 +1,4 @@
-"""CoverMate AI: provider adapters, grounding, scoped retrieval, conversation memory, streaming, failures, privacy.
+"""CoverMate: provider adapters, grounding, scoped retrieval, conversation memory, streaming, failures, privacy.
 
 IMPORTANT: these tests use a MOCK provider (httpx.MockTransport). They prove what this application sends to a provider and what it does with the
 reply (nothing is answered locally, every message reaches the model, retrieval is scoped to the signed-in student). They do NOT prove that a real
@@ -81,7 +81,7 @@ def test_unconfigured_says_unavailable_and_never_invents_an_answer(client, monke
         monkeypatch.setattr(m.settings, "AI_PROVIDER", "none")
     h = register_login(client)
     r = ask(client, h, "What is insurance?")
-    assert r.status_code == 503 and r.json()["detail"] == "CoverMate AI is temporarily unavailable. Please try again later."
+    assert r.status_code == 503 and r.json()["detail"] == "CoverMate is temporarily unavailable. Please try again later."
     st = client.get("/api/ai/chat/status", headers=h).json()
     assert st["available"] is False and "problems" not in st and "provider" not in st  # configuration details are for administrators only
 
@@ -106,7 +106,7 @@ def test_provider_errors_give_generic_message_and_never_leak_the_key(client, llm
     h = register_login(client)
     with caplog.at_level(logging.DEBUG):
         r = ask(client, h, "hello there")
-    assert r.status_code == 503 and r.json()["detail"] == "CoverMate AI is temporarily unavailable. Please try again later."
+    assert r.status_code == 503 and r.json()["detail"] == "CoverMate is temporarily unavailable. Please try again later."
     assert KEY not in r.text and KEY not in caplog.text and len(llm.calls) == 1  # 401 is not retried
 
 
@@ -154,7 +154,7 @@ def test_gemini_request_shape_and_key_in_header_only(client, llm):
     assert req.headers["x-goog-api-key"] == KEY
     b = llm.body()
     assert b["contents"] == [{"role": "user", "parts": [{"text": "What is insurance?"}]}]
-    assert "CoverMate AI" in system_text(llm) and "simple everyday English" in system_text(llm) and b["generationConfig"]["maxOutputTokens"] > 0
+    assert "CoverMate" in system_text(llm) and "simple everyday English" in system_text(llm) and b["generationConfig"]["maxOutputTokens"] > 0
     assert KEY not in json.dumps(b)  # the key is never part of the prompt
 
 
@@ -371,7 +371,7 @@ def test_streaming_failure_is_an_error_event_and_nothing_is_saved_as_an_answer(c
     h = register_login(client)
     r = client.post("/api/ai/chat/stream", json={"message": "hello"}, headers=h)
     ev = parse_sse(r.text)
-    assert ev[-1] == ("error", {"message": "CoverMate AI is temporarily unavailable. Please try again later."}) and "done" not in [e for e, _ in ev]
+    assert ev[-1] == ("error", {"message": "CoverMate is temporarily unavailable. Please try again later."}) and "done" not in [e for e, _ in ev]
     cid = ev[0][1]["conversation_id"]
     assert [m["role"] for m in client.get(f"/api/ai/chat/conversations/{cid}", headers=h).json()["messages"]] == ["user"]
 
@@ -426,7 +426,7 @@ def test_anthropic_adapter_complete_and_stream(client, monkeypatch):
     assert ask(client, h, "hello").json()["message"]["content"] == "Plain answer"
     req, b = mock.calls[0], mock.body(0)
     assert req.url.path == "/v1/messages" and req.headers["x-api-key"] == "sk-ant-test-123456" and req.headers["anthropic-version"] == "2023-06-01"
-    assert b["system"].startswith("You are CoverMate AI") and b["messages"] == [{"role": "user", "content": "hello"}]
+    assert b["system"].startswith("You are CoverMate") and b["messages"] == [{"role": "user", "content": "hello"}]
     ev = parse_sse(client.post("/api/ai/chat/stream", json={"message": "again"}, headers=h).text)
     assert ev[-1][1]["message"]["content"] == "Claude here"
 

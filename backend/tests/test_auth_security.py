@@ -183,6 +183,10 @@ def test_production_config_refuses_unsafe_defaults(monkeypatch):
         validate_production_settings()
     assert "SECRET_KEY" in str(e.value) and "SEED_DEMO_DATA" in str(e.value) and "COOKIE_SECURE" in str(e.value)
     monkeypatch.setattr(settings, "SECRET_KEY", "x" * 40); monkeypatch.setattr(settings, "COOKIE_SECURE", True); monkeypatch.setattr(settings, "SEED_DEMO_DATA", False)
+    monkeypatch.setattr(settings, "IDENTITY_GATE", "off")  # the identity gate must stay on in production
+    with pytest.raises(RuntimeError, match="IDENTITY_GATE"):
+        validate_production_settings()
+    monkeypatch.setattr(settings, "IDENTITY_GATE", "on")
     validate_production_settings()
 
 
@@ -204,7 +208,7 @@ def test_bootstrap_admin_only_when_no_demo_data(monkeypatch, tmp_path):
 
 def test_health_ready_and_error_envelope(client):
     assert client.get("/api/health").json()["status"] == "ok"
-    assert client.get("/api/ready").json() == {"status": "ready", "schema_revision": "0006"}
+    assert client.get("/api/ready").json() == {"status": "ready", "schema_revision": "0007"}
     r = client.get("/api/claims")
     r2 = TestClient(app).get("/api/claims")
     assert r2.status_code == 401 and r2.json()["error"]["request_id"] and r2.headers["x-request-id"] == r2.json()["error"]["request_id"]

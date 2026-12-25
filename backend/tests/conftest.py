@@ -54,3 +54,14 @@ def admin(client):
 @pytest.fixture()
 def assessor(client):
     return login(client, "assessor", "assessor123")
+
+
+@pytest.fixture(autouse=True)
+def _identity_gate_scope(request, monkeypatch):
+    """The v5 device-identity gate is ON by default in the application. The pre-v5 test modules exercise the earlier pipeline stages in isolation
+    (ONNX damage detector, ORB device-match routing, label-reading heuristics, analytics) with a single generic photograph per claim; those stages are
+    only reachable when the gate is bypassed, so for those modules it is switched off. tests/test_identity.py runs with the gate ON (the default),
+    and a test may switch it on itself."""
+    from app.config import settings
+    if request.node.fspath.basename not in ("test_identity.py",):
+        monkeypatch.setattr(settings, "IDENTITY_GATE", "off")

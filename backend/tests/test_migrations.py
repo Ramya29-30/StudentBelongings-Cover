@@ -44,12 +44,12 @@ def test_clean_database_upgrade_creates_full_schema_matching_models(dbfile):
     with eng.connect() as c:
         diff = compare_metadata(MigrationContext.configure(c), Base.metadata)
     assert diff == [], f"models and migrations have drifted: {diff}"
-    assert rows(eng, "select version_num from alembic_version") == [("0006",)]
+    assert rows(eng, "select version_num from alembic_version") == [("0007",)]
 
 
 def test_upgrade_is_idempotent(dbfile):
     migrate.upgrade_to_head(); migrate.upgrade_to_head()
-    assert rows(dbfile[1], "select version_num from alembic_version") == [("0006",)]
+    assert rows(dbfile[1], "select version_num from alembic_version") == [("0007",)]
 
 
 def test_upgrade_preserves_data_written_at_baseline_revision(dbfile):
@@ -87,7 +87,7 @@ def test_real_v1_prototype_database_is_stamped_upgraded_and_keeps_all_data(dbfil
     assert after.execute("select policy_id,version,effective_from,snapshot from policy_versions order by id").fetchall() == pv  # versioning intact
     assert after.execute("select claim_id,from_status,to_status from claim_status_history order by id").fetchall() == hist  # claim history intact
     assert after.execute("select claim_number,status,estimated_payable,policy_version_used from claims order by id").fetchall() == claims
-    assert after.execute("select version_num from alembic_version").fetchone()[0] == "0006"
+    assert after.execute("select version_num from alembic_version").fetchone()[0] == "0007"
     assert len(list((path.parent / "backups").glob("*pre-migration*.db"))) == 1  # automatic safety copy before altering a populated DB
     assert max(r[0] for r in after.execute("select version from policy_versions where policy_id=1")) == 3  # the re-issue made in v1 survived
 
@@ -167,7 +167,7 @@ def test_upgrade_of_a_populated_v3_database_keeps_every_row_and_applies_the_evid
 
     migrate.upgrade_to_head()  # must not fail on rows that reference assets and claims
 
-    assert rows(eng, "select version_num from alembic_version") == [("0006",)]
+    assert rows(eng, "select version_num from alembic_version") == [("0007",)]
     assert {t: rows(eng, f"select count(*) from {t}")[0][0] for t in tables} == before  # nothing lost
     status = dict(rows(eng, "select id, evidence_status from assets where category_id is not null"))
     assert {i for i, st in status.items() if st == "Approved"} == insured and {i for i, st in status.items() if st == "Pending review"} == selfservice - insured
@@ -185,8 +185,9 @@ def test_upgrade_of_a_populated_v3_database_keeps_every_row_and_applies_the_evid
     assert list((path.parent / "backups").glob("m-pre-migration-*.db"))  # the automatic backup taken before upgrading
 
 
-def test_a_populated_database_still_works_through_the_application_after_upgrade(fk_dbfile, monkeypatch):
+def test_a_populated_database_still_works_through_the_application_after_upgrade(fk_dbfile, monkeypatch, tmp_path):
     """The grandfathered, fingerprint-less evidence rows must not break registration, the review queue, claims or the analytics."""
+    monkeypatch.setattr(settings, "UPLOAD_DIR", tmp_path / "uploads")  # isolated: files left by earlier tests must not satisfy the "missing file" case
     path, eng = fk_dbfile
     shutil.copy(FIXTURE_V3, path)
     migrate.upgrade_to_head()
@@ -209,3 +210,15 @@ def test_a_populated_database_still_works_through_the_application_after_upgrade(
         assert [e.sha256 for e in done if e.stored_name == stored[-1]] == [""]  # a missing file stays unfingerprinted instead of raising
         corp = EV.corpus(db)
         assert all(len(c["sha256"]) == 64 for c in corp) and len(corp) >= 1
+
+
+def test_0007_identity_tables_added_and_existing_claim_photos_become_additional(dbfile):
+    path, eng = dbfile
+    shutil.copy(FIXTURE_V3, path)
+    before = rows(eng, "select count(*) from claim_images")[0][0]
+    migrate.upgrade_to_head()
+    assert rows(eng, "select count(*) from claim_images")[0][0] == before  # nothing lost
+    assert {r[0] for r in rows(eng, "select distinct role from claim_images")} <= {"additional"}
+    assert all(r[0] is None for r in rows(eng, "select superseded_at from claim_images"))
+    for t in ("identity_extractions", "identity_verification_runs", "identity_reviews", "damage_assessment_runs"):
+        assert rows(eng, f"select count(*) from {t}") == [(0,)]

@@ -15,7 +15,8 @@ from sqlalchemy.orm import Session
 from .. import evidence as EV
 from .. import services as S
 from .. import v3
-from ..ai import authenticity, model_registry, verification, vision
+from .. import identity_flow
+from ..ai import authenticity, model_registry, verification, vision, service
 from ..config import settings
 from ..database import get_db
 from ..engine import insurance as I
@@ -588,28 +589,64 @@ def create_claim(body: ClaimIn, user: User = Depends(require_roles("student")), 
     return v3.claim_v2(db, c, detail=True)
 
 
-@router.post("/v2/claims/{cid}/images", status_code=201)
-async def upload_claim_image(cid: int, file: UploadFile = File(...), user: User = Depends(require_roles("student")), db: Session = Depends(get_db)):
-    c = claim_access(db, cid, user)
+ROLES = ("front", "back", "additional")
+
+
+def _claim_open(c: Claim, what: str) -> None:
     if c.status not in ("Submitted", "More Evidence Required"):
-        raise HTTPException(409, f"Photos can no longer be added in status '{c.status}'.")
+        raise HTTPException(409, f"{what} can no longer be changed in status '{c.status}'.")
+
+
+@router.post("/v2/claims/{cid}/images", status_code=201)
+async def upload_claim_image(cid: int, file: UploadFile = File(...), role: str = Form("additional"), user: User = Depends(require_roles("student")), db: Session = Depends(get_db)):
+    """role: front (required), back (required) or additional (optional, at most CLAIM_ADDITIONAL_IMAGES_MAX). Uploading a front or back photograph again REPLACES the active one;
+    the earlier file is kept (marked superseded) because earlier verification runs reference it."""
+    c = claim_access(db, cid, user)
+    _claim_open(c, "Photos")
+    if role not in ROLES:
+        raise HTTPException(422, f"role must be one of {', '.join(ROLES)}")
     enforce(db, ClaimImage.student_id, user.id, ClaimImage.uploaded_at, settings.UPLOADS_PER_HOUR, 60, "uploads")
-    if (db.scalar(select(func.count()).select_from(ClaimImage).where(ClaimImage.claim_id == c.id)) or 0) >= settings.CLAIM_IMAGES_MAX:
+    active = identity_flow.active_images(db, c)
+    if role == "additional" and sum(1 for i in active if i.role == "additional") >= settings.CLAIM_ADDITIONAL_IMAGES_MAX:
+        raise HTTPException(409, f"A claim can hold at most {settings.CLAIM_ADDITIONAL_IMAGES_MAX} additional photographs. Remove one first.")
+    if len(active) >= settings.CLAIM_IMAGES_MAX and not (role in ("front", "back") and any(i.role == role for i in active)):
         raise HTTPException(409, f"A claim can hold at most {settings.CLAIM_IMAGES_MAX} photos.")
     data, ext, ctype = await read_upload(file, IMG_EXT, "Photo")
     _im, bgr = vision.decode(data)
+    if min(bgr.shape[:2]) < settings.CLAIM_IMAGE_MIN_SIDE:
+        raise HTTPException(422, f"Photo: the image is too small ({bgr.shape[1]} x {bgr.shape[0]} pixels). The short side must be at least {settings.CLAIM_IMAGE_MIN_SIDE} pixels so that labels and damage can be read.")
+    q = vision.assess_quality(bgr)
     name = store(data, ext)
     try:
         im = ClaimImage(claim_id=c.id, student_id=user.id, stored_name=name, original_name=_safe_name(file.filename), content_type=ctype, size_bytes=len(data), sha256=vision.sha256(data),
-                        phash=vision.dhash(bgr), phash_dct=authenticity.phash_dct(bgr), width=bgr.shape[1], height=bgr.shape[0], quality={}, exif=vision.read_exif(data))
+                        phash=vision.dhash(bgr), phash_dct=authenticity.phash_dct(bgr), width=bgr.shape[1], height=bgr.shape[0], quality=q, exif=vision.read_exif(data), role=role)
+        replaced = []
+        if role in ("front", "back"):
+            for old in [i for i in active if i.role == role]:
+                old.superseded_at, old.superseded_reason = now(), "replaced"
+                replaced.append(old.id)
         db.add(im); db.flush()
-        S.audit(db, "claim_image", im.id, "claim_image_uploaded", {"bytes": len(data), "sha256": im.sha256}, user, claim_id=c.id)
+        S.audit(db, "claim_image", im.id, "claim_image_uploaded", {"bytes": len(data), "sha256": im.sha256, "role": role, "replaced": replaced}, user, claim_id=c.id)
         db.commit()
     except Exception:
         db.rollback()
         (settings.UPLOAD_DIR / name).unlink(missing_ok=True)
         raise
-    return {"id": im.id, "original_name": im.original_name, "width": im.width, "height": im.height}
+    return {"id": im.id, "original_name": im.original_name, "width": im.width, "height": im.height, "role": role, "replaced": replaced, "quality": {"usable": q["usable"], "issues": q["issues"]}}
+
+
+@router.delete("/v2/claims/{cid}/images/{iid}")
+def remove_claim_image(cid: int, iid: int, user: User = Depends(require_roles("student")), db: Session = Depends(get_db)):
+    """Removes a photograph from the evidence set. The file and its record are kept for audit (earlier reports may reference it)."""
+    c = claim_access(db, cid, user)
+    _claim_open(c, "Photos")
+    im = db.get(ClaimImage, iid)
+    if not im or im.claim_id != c.id or im.student_id != user.id or im.superseded_at is not None:
+        raise HTTPException(404, "Image not found")
+    im.superseded_at, im.superseded_reason = now(), "removed"
+    S.audit(db, "claim_image", im.id, "claim_image_removed", {"sha256": im.sha256, "role": im.role}, user, claim_id=c.id)
+    db.commit()
+    return {"id": im.id, "removed": True, "role": im.role}
 
 
 @router.post("/v2/claims/{cid}/documents", status_code=201)
@@ -633,6 +670,95 @@ def claim_image_file(cid: int, iid: int, user: User = Depends(current_user), db:
     if not im or im.claim_id != c.id:
         raise HTTPException(404, "Image not found")
     return send(im.stored_name, im.content_type, im.original_name)
+
+
+@router.post("/v2/claims/{cid}/images/{iid}/gemini-analysis")
+def analyze_claim_image_with_gemini(
+    cid: int,
+    iid: int,
+    user: User = Depends(require_roles("assessor", "admin")),
+    db: Session = Depends(get_db)
+):
+    """Analyse one uploaded V2 claim image with Gemini. Advisory only."""
+    c = claim_access(db, cid, user)
+
+    if c.status != "Exceptional Review Required":
+        raise HTTPException(
+            409,
+            "Gemini image analysis is available for exceptional reviews only."
+        )
+
+    im = db.get(ClaimImage, iid)
+    if not im or im.claim_id != c.id:
+        raise HTTPException(404, "Claim image not found")
+
+    if not im.content_type.startswith("image/"):
+        raise HTTPException(422, "The selected file is not an image.")
+
+    if settings.AI_PROVIDER != "gemini":
+        raise HTTPException(503, "Gemini is not the configured AI provider.")
+
+    if not service.status()["vision_available"]:
+        raise HTTPException(503, "Gemini vision is not available. Check AI configuration.")
+
+    image_path = (settings.UPLOAD_DIR / im.stored_name).resolve()
+
+    if settings.UPLOAD_DIR.resolve() not in image_path.parents or not image_path.is_file():
+        raise HTTPException(404, "Uploaded image file not found.")
+
+    limit = settings.AI_CALLS_PER_10_MIN_STAFF
+    enforce(db, AuditRecord.user_id, user.id, AuditRecord.created_at, limit, 10, "image analyses", AuditRecord.action.in_(("gemini_image_analysis", "gemini_image_analysis_failed")))
+    image_bytes = image_path.read_bytes()
+
+    terms = c.policy.terms_snapshot or {}
+    allowed = terms.get("damage_types") or []
+
+    prompt = (
+        f"Insured asset category: {c.asset.category}. "
+        f"Declared damage: {c.damage_type}. "
+        f"Allowed damage types: {', '.join(allowed)}. "
+        f"Claim description: {service._untrusted(c.description)}\n\n"
+        "Examine the uploaded photograph carefully. "
+        "Report the asset you can actually see and only visible physical damage. "
+        "Use only the allowed damage types. "
+        "If damage is not clearly visible, return an empty damage list. "
+        "Do not assume damage from the claim description. "
+        "Do not infer authenticity, cause of damage, repair cost, or claim eligibility."
+    )
+
+    try:
+        observation, meta = service.call_structured(
+            verification.VLMObservation,
+            prompt,
+            (image_bytes, im.content_type)
+        )
+    except service.AIUnavailable as e:
+        # The failure is recorded and reported; nothing is fabricated and the claim is untouched.
+        S.audit(db, "claim_image", im.id, "gemini_image_analysis_failed", {"provider": settings.AI_PROVIDER}, user, claim_id=c.id)
+        db.commit()
+        raise HTTPException(503, str(e))
+
+    # Advisory only: this endpoint writes an audit entry and nothing else. It never changes claim status, decisions, reports or payouts.
+    S.audit(db, "claim_image", im.id, "gemini_image_analysis", {"provider": meta.get("provider"), "model": meta.get("model"), "advisory_only": True,
+                                                                  "damage_types_reported": [d.damage_type for d in observation.visible_damage]}, user, claim_id=c.id)
+    db.commit()
+
+    return {
+        "is_ai": True,
+        "provider": meta["provider"],
+        "model": meta["model"],
+        "image_id": im.id,
+        "image_name": im.original_name,
+        "asset_seen": observation.asset_seen,
+        "asset_confidence": observation.asset_confidence,
+        "visible_damage": [
+            item.model_dump()
+            for item in observation.visible_damage
+        ],
+        "notes": observation.notes,
+        "meta": meta,
+        "advisory_only": True
+    }
 
 
 @router.post("/v2/claims/{cid}/verify")
@@ -662,7 +788,8 @@ def list_claims(user: User = Depends(current_user), db: Session = Depends(get_db
 
 @router.get("/v2/claims/{cid}")
 def get_claim(cid: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    return v3.claim_v2(db, claim_access(db, cid, user), detail=True)
+    c = claim_access(db, cid, user)
+    return v3.claim_v2(db, c, detail=True, staff=user.role != "student")
 
 
 class ReviewIn(BaseModel):
@@ -707,7 +834,7 @@ def review_claim(cid: int, body: ReviewIn, user: User = Depends(require_roles("a
         v3.approve_and_settle(db, c, calc, f"Approved after exceptional review: {body.reason}", user)
     S.audit(db, "claim", c.id, "exceptional_review_decided", {"action": body.action, "reason": body.reason}, user, claim_id=c.id)
     db.commit(); db.refresh(c)
-    return v3.claim_v2(db, c, detail=True)
+    return v3.claim_v2(db, c, detail=True, staff=True)
 
 
 # ------------------------------------------------------------------ AI status & analytics, dashboards

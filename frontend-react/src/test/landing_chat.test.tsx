@@ -44,7 +44,7 @@ describe('public landing page', () => {
     mockApi({ ...noUser, 'GET /v2/categories': CATS });
     renderApp('/');
     await screen.findByRole('heading', { level: 1 });
-    expect(screen.queryByRole('button', { name: /CoverMate AI chat/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /CoverMate chat/i })).toBeNull();
   });
 });
 
@@ -74,14 +74,14 @@ function mockChat(chat: (body: any) => { status: number; events?: [string, unkno
   return sent;
 }
 
-describe('CoverMate AI widget', () => {
+describe('CoverMate widget', () => {
   it('opens, shows the welcome message and suggestions, streams an answer from the backend, and keeps the conversation id', async () => {
     const sent = mockChat(() => ({ status: 200, events: [['meta', { conversation_id: '11111111-1111-1111-1111-111111111111', focus: { policy_number: null, claim_number: null, policy_id: null, claim_id: null } }], ['delta', { text: 'Insurance is ' }], ['delta', { text: 'a safety net.' }], ['done', { message: { id: 1, role: 'assistant', content: 'Insurance is a safety net.', notice: null } }]] }));
     const u = userEvent.setup();
     renderApp('/student');
-    await u.click(await screen.findByRole('button', { name: 'Open CoverMate AI chat' }));
-    expect(screen.getByRole('dialog', { name: 'CoverMate AI chat' })).toBeInTheDocument();
-    expect(screen.getByText(/Hi! I'm CoverMate AI/)).toBeInTheDocument();
+    await u.click(await screen.findByRole('button', { name: 'Open CoverMate chat' }));
+    expect(screen.getByRole('dialog', { name: 'CoverMate chat' })).toBeInTheDocument();
+    expect(screen.getByText(/Hi! I'm CoverMate/)).toBeInTheDocument();
     await u.click(screen.getByRole('button', { name: 'What is insurance?' }));
     expect(await screen.findByText('Insurance is a safety net.')).toBeInTheDocument();
     expect(sent[0].body).toEqual({ message: 'What is insurance?' });
@@ -93,21 +93,21 @@ describe('CoverMate AI widget', () => {
   });
 
   it('shows the exact unavailable message and does not invent an answer when the provider is down', async () => {
-    mockChat(() => ({ status: 503, json: { detail: 'CoverMate AI is temporarily unavailable. Please try again later.' } }));
+    mockChat(() => ({ status: 503, json: { detail: 'CoverMate is temporarily unavailable. Please try again later.' } }));
     const u = userEvent.setup();
     renderApp('/student');
-    await u.click(await screen.findByRole('button', { name: 'Open CoverMate AI chat' }));
+    await u.click(await screen.findByRole('button', { name: 'Open CoverMate chat' }));
     await u.type(screen.getByLabelText('Your question'), 'hello{enter}');
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('CoverMate AI is temporarily unavailable. Please try again later.');
+    expect(alert).toHaveTextContent('CoverMate is temporarily unavailable. Please try again later.');
   });
 
   it('disables input and shows the unavailable message when the status endpoint says it is not configured', async () => {
     mockChat(() => ({ status: 200, events: [] }), false);
     const u = userEvent.setup();
     renderApp('/student');
-    await u.click(await screen.findByRole('button', { name: 'Open CoverMate AI chat' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('CoverMate AI is temporarily unavailable. Please try again later.');
+    await u.click(await screen.findByRole('button', { name: 'Open CoverMate chat' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('CoverMate is temporarily unavailable. Please try again later.');
     expect(screen.getByLabelText('Your question')).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'What is insurance?' })).toBeNull();
   });
@@ -116,7 +116,7 @@ describe('CoverMate AI widget', () => {
     const sent = mockChat(() => ({ status: 200, events: [['done', { message: { id: 2, role: 'assistant', content: 'Answer text', notice: null } }]] }));
     const u = userEvent.setup();
     renderApp('/student');
-    await u.click(await screen.findByRole('button', { name: 'Open CoverMate AI chat' }));
+    await u.click(await screen.findByRole('button', { name: 'Open CoverMate chat' }));
     await u.type(screen.getByLabelText('Your question'), 'What is a premium?{enter}');
     await screen.findByText('Answer text');
     await u.click(screen.getByRole('button', { name: /Retry/ }));

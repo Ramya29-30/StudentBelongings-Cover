@@ -27,7 +27,7 @@ Read from the process environment or a `.env` file in the project folder or `bac
 | `MAX_UPLOAD_MB` | 8 | Evidence upload limit |
 | `TRUST_PROXY` | `false` | Honour `X-Forwarded-For`. Set `true` **only** behind a reverse proxy you control; otherwise clients can spoof their address |
 | `LOG_LEVEL`, `LOG_JSON` | `INFO`, `true` in production | Logging |
-| `AI_PROVIDER` | `none` | `none`, `gemini`, `anthropic`, `openai`, `openai_compatible` (CoverMate AI chat; see COVERMATE_AI.md) |
+| `AI_PROVIDER` | `none` | `none`, `gemini`, `anthropic`, `openai`, `openai_compatible` (CoverMate chat; see COVERMATE_AI.md) |
 | `AI_API_KEY`, `AI_TEXT_MODEL`, `AI_VISION_MODEL`, `AI_BASE_URL`, `AI_JSON_MODE`, `AI_TIMEOUT_SECONDS`, `AI_MAX_RETRIES`, `AI_MAX_IMAGE_MB` | see `.env.example` | AI provider. Take model names from your provider's current documentation. The key never leaves the server |
 
 ## 3. Production checklist

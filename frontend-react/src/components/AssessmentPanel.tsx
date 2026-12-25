@@ -8,9 +8,22 @@ export default function AssessmentPanel({ claim, role, onChange }: { claim: Clai
   const ev = useLoad(() => api<Evaluation>(`/claims/${claim.id}/evaluation`).catch(() => null), [claim.id, claim.status, claim.estimated_payable, (claim.items ?? []).length]);
   const { run, busy } = useAction();
   const [ai, setAi] = useState<AISuggestion | null>(null);
+  const [imageAi, setImageAi] = useState<AISuggestion | null>(null);
   const evaluate = () => run(() => api(`/claims/${claim.id}/evaluate`, { method: 'POST' }), 'Rules re-evaluated').then(ok => { if (ok) { ev.reload(); onChange(); } });
   const explain = () => run(async () => setAi(await api<AISuggestion>(`/ai/claims/${claim.id}/explain`, { method: 'POST', body: {} })));
+  const analyzeImage = (evidenceId: number) => run(async () => {
+  setImageAi(await api<AISuggestion>(
+    `/ai/claims/${claim.id}/describe-image`,
+    {
+      method: 'POST',
+      body: { evidence_id: evidenceId }
+    }
+  ));
+});
   const staff = role !== 'student';
+  const imageEvidence = (claim.evidence ?? []).filter(
+  e => e.content_type?.toLowerCase().startsWith('image/')
+);
   return (
     <>
       <Notice kind="info">This is an estimate prepared by the rules engine. It is a recommendation, not a settlement. A human assessor makes the final decision.</Notice>
@@ -19,7 +32,32 @@ export default function AssessmentPanel({ claim, role, onChange }: { claim: Clai
         <button className="secondary" disabled={busy || claim.status === 'Draft'} onClick={() => void explain()}>Explain this assessment in plain language</button>
       </div>
       {claim.status === 'Draft' && <p className="muted">The assessment appears after the claim is submitted.</p>}
-      {ai && <AiResult s={ai} />}
+      {staff && imageEvidence.length > 0 && (
+  <section className="card">
+    <h3>Gemini AI Damage Assessment</h3>
+    <p className="muted">
+      Analyse uploaded damage photographs and generate suggestions
+      for assessor verification.
+    </p>
+
+    {imageEvidence.map(e => (
+      <div className="row" key={e.id}>
+        <span>{e.original_name}</span>
+        <button
+          className="secondary"
+          disabled={busy}
+          onClick={() => void analyzeImage(e.id)}
+        >
+          Analyse with Gemini
+        </button>
+      </div>
+    ))}
+
+    {imageAi && <AiResult s={imageAi} />}
+  </section>
+)}
+
+{ai && <AiResult s={ai} />}
       {ev.error ? <ErrorBox message={ev.error} /> : ev.loading && !ev.data ? <Loading /> : ev.data ? <Detail e={ev.data} staff={staff} claim={claim} /> : claim.status !== 'Draft' ? <p>No assessment has been run yet.</p> : null}
     </>
   );

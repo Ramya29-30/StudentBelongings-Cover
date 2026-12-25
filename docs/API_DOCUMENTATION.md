@@ -33,7 +33,12 @@ Errors: `{"detail": "..."}` with 401 (not signed in), 403 (wrong role), 404 (not
 | POST `/v2/claims` | student | Create a claim (asset, incident date and type, damage type, description, optional estimate) |
 | POST `/v2/claims/{id}/images` (multipart `file`) | claimant | Add a photo (JPEG or PNG, max 5 per claim) |
 | POST `/v2/claims/{id}/documents` (multipart `file`) | claimant | Add a supporting document |
-| POST `/v2/claims/{id}/verify` | claimant | Run AI verification and policy rules; claims passing automated checks wait for staff confirmation by default |
+| POST `/v2/claims/{id}/images` (form: `file`, `role`) | claimant | Upload a front, back or additional photograph (see DEVICE_IDENTITY_VERIFICATION.md) |
+| DELETE `/v2/claims/{id}/images/{iid}` | claimant | Remove a photograph from the evidence set (record kept) |
+| GET `/v2/claims/{id}/identity-runs[/{rid}]` | claimant (own), assessor, admin | Device identity verification runs |
+| POST `/v2/claims/{id}/identity-review` | assessor, admin | Manual identity determination (never decides the claim) |
+| POST `/v2/claims/{id}/damage-assessment`, GET `/v2/claims/{id}/damage-assessments` | assessor, admin | Advisory damage assessment after identity is verified or staff-confirmed |
+| POST `/v2/claims/{id}/verify` | claimant | Run Photo review and policy rules; claims passing automated checks wait for staff confirmation by default |
 | GET `/v2/claims`, `/v2/claims/{id}`, `/v2/claims/{id}/images/{iid}/file` | claimant or staff | Claims, full detail (report, decision, settlement, history), image download |
 | POST `/v2/claims/{id}/review` | admin, assessor | Exceptional review: `{"action": "approve" or "reject", "reason": "..."}` |
 | GET `/v2/dashboard` | student | Dashboard figures |

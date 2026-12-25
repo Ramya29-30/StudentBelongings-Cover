@@ -68,7 +68,7 @@ export default function FinancePanel({ claim, role, onChange }: { claim: Claim; 
         <h3>Payments</h3>
         {payErr && <div className="alert error" role="alert">{payErr}</div>}
         {f.payments.length === 0 ? <p>No payments.</p> : (
-          <Table caption="Payments (simulated)" head={['Reference', 'Amount', 'Payee', 'Status', 'Requested by', 'History', ...(role === 'student' ? [] : ['Actions'])]} numCols={[1]}>
+          <Table caption="Payments" head={['Reference', 'Amount', 'Payee', 'Status', 'Requested by', 'History', ...(role === 'student' ? [] : ['Actions'])]} numCols={[1]}>
             {f.payments.map(p => (
               <tr key={p.id}>
                 <td>{p.reference}</td><td className="num">{money(p.amount)}</td><td>{p.payee_name}</td><td><Badge text={p.status} /></td><td>{p.requested_by}</td>

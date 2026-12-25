@@ -3,6 +3,7 @@ import re
 import time
 import uuid
 from datetime import timedelta
+import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -15,12 +16,12 @@ from starlette.middleware.cors import CORSMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import bootstrap, models  # noqa: F401  (register tables)
-from .config import settings, validate_production_settings
+from .config import CONFIG_WARNINGS, settings, validate_production_settings
 from .database import SessionLocal, engine
 from .logging_setup import request_id_var, setup_logging
 from .models import AuthSession, ChatConversation, LoginAttempt, now
 from .migrate import upgrade_to_head
-from .routers import admin, ai, auth, chat, claims, core, finance, insure, insure_finance, policies
+from .routers import admin, ai, auth, chat, claims, core, finance, identity, insure, insure_finance, policies
 
 setup_logging()
 log = logging.getLogger("sbc")
@@ -128,6 +129,9 @@ def _prune_stale_rows() -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     validate_production_settings()
+    for w in CONFIG_WARNINGS:
+        logging.getLogger("sbc").warning("config: %s", w)
+    logging.getLogger("sbc").info("AI config: provider=%s verify_mode=%s gemini_key_configured=%s", settings.AI_PROVIDER, settings.AI_VERIFY_MODE, bool(settings.GEMINI_API_KEY))
     settings.UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     upgrade_to_head()  # Alembic: creates a clean DB, upgrades an existing one, stamps legacy v1 databases
     with SessionLocal() as db:
@@ -209,7 +213,7 @@ def ready():
         return JSONResponse({"status": "unavailable"}, status_code=503)
 
 
-for r in (auth.router, core.router, policies.router, claims.router, finance.router, admin.router, ai.router, chat.router, insure.router, insure_finance.router):
+for r in (auth.router, core.router, policies.router, claims.router, finance.router, admin.router, ai.router, chat.router, insure.router, identity.router, insure_finance.router):
     app.include_router(r)
 
 # Browser origin policy. Default: no CORS headers at all (the UI is same-origin). Only explicitly listed, validated origins get credentialed access.

@@ -1,4 +1,4 @@
-"""CoverMate AI endpoints.
+"""CoverMate endpoints.
 
 POST   /api/ai/chat                               one request, one JSON answer
 POST   /api/ai/chat/stream                        same, streamed as server-sent events (delta ... done)
@@ -39,7 +39,7 @@ from ..security import current_user
 
 log = logging.getLogger("sbc.covermate")
 router = APIRouter(prefix="/api/ai/chat", tags=["covermate-ai"])
-UNAVAILABLE = "CoverMate AI is temporarily unavailable. Please try again later."
+UNAVAILABLE = "CoverMate is temporarily unavailable. Please try again later."
 _SLOTS = threading.BoundedSemaphore(max(1, settings.CHAT_MAX_CONCURRENCY))
 _UUID = re.compile(r"^[0-9a-fA-F-]{36}$")
 
@@ -47,7 +47,7 @@ _UUID = re.compile(r"^[0-9a-fA-F-]{36}$")
 @contextmanager
 def _slot() -> Iterator[None]:
     if not _SLOTS.acquire(timeout=3):
-        raise HTTPException(503, "CoverMate AI is busy. Please try again in a moment.", headers={"Retry-After": "10"})
+        raise HTTPException(503, "CoverMate is busy. Please try again in a moment.", headers={"Retry-After": "10"})
     try:
         yield
     finally:
@@ -200,7 +200,7 @@ def chat_stream(body: ChatIn, user: User = Depends(current_user), db: Session = 
                     parts.append(piece)
                     yield _sse("delta", {"text": piece})
         except HTTPException:
-            yield _sse("error", {"message": "CoverMate AI is busy. Please try again in a moment."})
+            yield _sse("error", {"message": "CoverMate is busy. Please try again in a moment."})
             return
         except ChatUnavailable as e:
             log.warning("covermate provider failure (%s): %s", e.code, scrub(e.reason))

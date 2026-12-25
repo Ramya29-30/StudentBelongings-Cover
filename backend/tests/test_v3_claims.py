@@ -173,9 +173,9 @@ def test_image_upload_validation(client, sim):
     with SessionLocal() as db:
         im = db.query(ClaimImage).first()
         assert "/" not in im.stored_name and ".." not in im.stored_name and im.original_name == "passwd.png"
-    for i in range(10, 14):
+    for i in range(10, 15):
         up(f"p{i}.png", make_img(i))
-    assert up("extra.png", make_img(99)).status_code == 409  # at most 5 photos
+    assert up("extra.png", make_img(99)).status_code == 409  # at most 6 additional photographs
     img = client.get(f"/api/v2/claims/{c['id']}").json()["images"][0]
     f = client.get(f"/api/v2/claims/{c['id']}/images/{img['id']}/file", headers=h)
     assert f.status_code == 200 and f.headers["content-type"] == "image/png" and "sandbox" in f.headers["content-security-policy"]

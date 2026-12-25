@@ -1,4 +1,4 @@
-"""CoverMate AI: everything around the model call that makes the answers grounded and safe.
+"""CoverMate: everything around the model call that makes the answers grounded and safe.
 
 The model (see chat_providers.py) writes every answer. This module decides WHAT IT IS TOLD:
 
@@ -31,7 +31,7 @@ POLICY_NO = re.compile(r"\bSBC-\d{4}-\d{5}\b", re.I)
 CLAIM_NO = re.compile(r"\bCLM-\d{4}-\d{5}\b", re.I)
 NOT_SPECIFIED = "This information is not specified in your current policy."
 
-SYSTEM_PROMPT = """You are CoverMate AI, a friendly insurance guide inside StudentBelongings Cover, an academic prototype that offers SIMULATED belongings cover to college students in India. It is not a licensed insurer, and policies, payments and settlements are simulated. Say this briefly if someone seems to think real money or real cover is involved.
+SYSTEM_PROMPT = """You are CoverMate, a friendly insurance guide inside StudentBelongings Cover, an academic prototype that offers SIMULATED belongings cover to college students in India. It is not a licensed insurer, and policies, payments and settlements are simulated. Say this briefly if someone seems to think real money or real cover is involved.
 
 HOW YOU TALK
 - Use simple everyday English, like a patient senior student or a helpful friend who understands insurance. Short sentences. Explain any insurance word the first time you use it.

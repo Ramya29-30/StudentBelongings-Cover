@@ -31,7 +31,7 @@ def test_end_to_end_claim_lifecycle_with_human_correction_of_ai_suggestion(clien
     assert client.post(f"/api/claims/{c['id']}/status", headers=assessor, json={"to": "Under Assessment"}).status_code == 200
 
     sug = client.post(f"/api/ai/claims/{c['id']}/suggest-assessment", headers=assessor).json()
-    assert sug["is_ai"] is False and "NOT an AI result" in sug["label"] and "DEMO FALLBACK" in sug["status_note"]  # honest fallback labelling
+    assert sug["is_ai"] is False and "NOT an Review result" in sug["label"] and "DEMO FALLBACK" in sug["status_note"]  # honest fallback labelling
     original = sug["content"]
     item = client.post(f"/api/ai/suggestions/{sug['id']}/accept-item", headers=assessor).json()
     assert item["verification_status"] == "AI Suggested" and item["ai_suggestion_id"] == sug["id"]
