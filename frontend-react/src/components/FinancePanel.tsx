@@ -37,7 +37,7 @@ export default function FinancePanel({ claim, role, onChange }: { claim: Claim; 
     setPayErr('');
     // The idempotency key makes a double-click or retry a no-op instead of a second payment.
     const key = payKey.current;
-    if (await run(() => api(`/claims/${claim.id}/payments`, { method: 'POST', body: { amount: Number(pay.amount), payee_name: pay.payee_name, notes: pay.notes, idempotency_key: key } }), 'Payment requested (simulated)')) { payKey.current = newKey(); setPay({ amount: '', payee_name: '', notes: '' }); refresh(); }
+    if (await run(() => api(`/claims/${claim.id}/payments`, { method: 'POST', body: { amount: Number(pay.amount), payee_name: pay.payee_name, notes: pay.notes, idempotency_key: key } }), 'Payment request recorded successfully')) { payKey.current = newKey(); setPay({ amount: '', payee_name: '', notes: '' }); refresh(); }
   };
   const act = (p: Payment, what: 'approve' | 'reject' | 'cancel' | 'simulate-settlement', body: object = {}) => async () => {
     const r = decision[p.id] ?? '';
@@ -87,7 +87,7 @@ export default function FinancePanel({ claim, role, onChange }: { claim: Claim; 
         )}
         {role === 'assessor' && claim.status === 'Approved for Review' && (
           <form className="card" onSubmit={e => void requestPay(e)} noValidate aria-label="Request payment">
-            <h3 style={{ marginTop: 0 }}>Request a payment (simulated)</h3>
+            <h3 style={{ marginTop: 0 }}>Request a payment</h3>
             <Field label="Amount (INR)" type="number" min="0.01" step="0.01" value={pay.amount} onChange={e => setPay(x => ({ ...x, amount: e.target.value }))} required />
             <Field label="Payee name" value={pay.payee_name} onChange={e => setPay(x => ({ ...x, payee_name: e.target.value }))} maxLength={120} />
             <TextArea label="Notes" value={pay.notes} onChange={e => setPay(x => ({ ...x, notes: e.target.value }))} maxLength={1000} />

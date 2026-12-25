@@ -35,7 +35,7 @@ export function PurchaseModal({ asset, open, onClose, onDone }: { asset: AssetV3
   useEffect(() => { if (open) setAccept(false); }, [open]);
   const buy = async () => {
     if (!asset) return;
-    const ok = await run(() => api(`/v2/assets/${asset.id}/purchase`, { method: 'POST', body: { accept_terms: accept } }), 'Policy purchased. This is a simulated purchase.');
+    const ok = await run(() => api(`/v2/assets/${asset.id}/purchase`, { method: 'POST', body: { accept_terms: accept } }), 'Policy purchase recorded successfully (academic prototype).');
     if (ok) { onDone(); onClose(); nav('/student/policies'); }
   };
   return (
@@ -77,7 +77,7 @@ export function Dashboard() {
           </div>
           {x.premium_due.map(p => (
             <Notice kind="warn" key={p.policy_id}>Premium for {p.period} is due on {p.policy_number}.{' '}
-              <button className="sm" disabled={busy} onClick={() => void run(() => api(`/v2/policies/${p.policy_id}/pay-premium`, { method: 'POST' }), 'Premium paid (simulated).').then(() => d.reload())}>Pay now</button></Notice>
+              <button className="sm" disabled={busy} onClick={() => void run(() => api(`/v2/policies/${p.policy_id}/pay-premium`, { method: 'POST' }), 'Premium payment recorded successfully (academic prototype).').then(() => d.reload())}>Pay now</button></Notice>
           ))}
           <h2>Quick actions</h2>
           <div className="row">
@@ -354,7 +354,7 @@ export function Policies() {
               <dt>Monthly premium</dt><dd>{money(p.monthly_premium)}</dd><dt>Maximum coverage</dt><dd>{money(p.max_coverage)}</dd>
               <dt>Deductible</dt><dd>{p.deductible > 0 ? money(p.deductible) : 'None'}</dd><dt>Premiums paid</dt><dd>{money(p.premiums_paid)}</dd>
             </dl>
-            {p.next_premium_due && <Notice kind="warn">Premium for {p.next_premium_due} is due. <button className="sm" disabled={busy} onClick={() => void run(() => api(`/v2/policies/${p.id}/pay-premium`, { method: 'POST' }), 'Premium paid (simulated).').then(() => pol.reload())}>Pay (simulated)</button></Notice>}
+            {p.next_premium_due && <Notice kind="warn">Premium for {p.next_premium_due} is due. <button className="sm" disabled={busy} onClick={() => void run(() => api(`/v2/policies/${p.id}/pay-premium`, { method: 'POST' }), 'Premium payment recorded successfully (academic prototype).').then(() => pol.reload())}>Pay premium</button></Notice>}
             <details><summary>Policy terms</summary>
               <p>Covered incidents: {p.terms?.covered_incident_types.join(', ')}. Waiting period: {p.terms?.waiting_period_days} days. Duration: {p.terms?.policy_months} months.</p>
               <ul>{p.terms?.exclusions.map(e => <li key={e}>{e}</li>)}</ul></details>
@@ -370,7 +370,7 @@ export function Payments() {
   return (
     <>
       <h1>Payment history</h1>
-      <Notice kind="warn">All payments are simulated. This prototype never collects card or bank details.</Notice>
+      <Notice kind="warn">This academic prototype does not process real payments or collect card or bank details.</Notice>
       <Async state={tx}>{list => list.length === 0 ? <Notice>No payments yet.</Notice> : (
         <Table caption="Premium payments" head={['Transaction', 'Policy', 'Cover month', 'Amount', 'Paid on', 'Status']} numCols={[3]}>
           {list.map(t => <tr key={t.id}><td className="mono">{t.reference}</td><td>{t.policy_number}</td><td>{t.period}</td><td className="num">{money(t.amount)}</td><td>{dt(t.paid_at)}</td><td><Badge text={t.status} /> simulated</td></tr>)}

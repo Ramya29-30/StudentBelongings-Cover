@@ -24,9 +24,9 @@ const STEPS: [string, string, boolean?][] = [
   ['Add your belongings', 'Enter the brand, model, value, serial number, invoice and a photo.'],
   ['Check eligibility', 'The system compares your purchase value with the category minimum and tells you the exact reason if it is not eligible.'],
   ['Select a plan', 'See the premium, coverage limit, deductible and exclusions before you decide.'],
-  ['Activate the simulated policy', 'No real money moves. This is an academic prototype.'],
+  ['Activate your policy', 'Academic project. Policies and transactions are simulated.'],
   ['Submit a claim', 'If damage happens, describe the incident and upload photos.'],
-  ['Receive  verification', 'Image checks produce an explainable evidence report.', true],
+  ['Receive evidence verification', 'Image checks produce an explainable evidence report.', true],
   ['Track the outcome', 'Rules decide the claim, uncertain cases go to a person, and you can see every step.'],
 ];
 

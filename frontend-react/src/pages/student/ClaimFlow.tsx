@@ -97,7 +97,7 @@ export function ClaimWorkspace({ staff = false, backTo = '/student/claims' }: { 
     try { await api(`/v2/claims/${c.id}/verify`, { method: 'POST' }); } catch (e) { setErr(errMsg(e)); }
     setVerifying(false); claim.reload();
   };
-  const decide = async (action: 'approve' | 'reject') => { if (await run(() => api(`/v2/claims/${id}/review`, { method: 'POST', body: { action, reason } }), action === 'approve' ? 'Claim approved and settled (simulated).' : 'Claim rejected.')) { setReason(''); claim.reload(); } };
+  const decide = async (action: 'approve' | 'reject') => { if (await run(() => api(`/v2/claims/${id}/review`, { method: 'POST', body: { action, reason } }), action === 'approve' ? 'Claim approved. Settlement recorded in the prototype.' : 'Claim rejected.')) { setReason(''); claim.reload(); } };
 
   return (
     <>
@@ -131,7 +131,7 @@ export function ClaimWorkspace({ staff = false, backTo = '/student/claims' }: { 
           {!verifying && x.status === 'Exceptional Review Required' && (x.awaiting_staff_confirmation
             ? <Notice kind="info"><strong>Waiting for a staff member to confirm.</strong> Your photos and the policy checks passed. Nothing is paid until a person confirms the claim, because the AI report is never the authority for a payout.</Notice>
             : <Notice kind="warn"><strong>Referred for manual review.</strong> A staff member will look at your claim. This is not a rejection and not a finding of fraud. {x.decision_reason}</Notice>)}
-          {!verifying && x.status === 'Settled' && <Notice kind="ok"><strong>Claim approved and settled (simulated).</strong> Payable amount {money(x.payable_amount)}.</Notice>}
+          {!verifying && x.status === 'Settled' && <Notice kind="ok"><strong>Claim approved. Settlement recorded in the prototype.</strong> Payable amount {money(x.payable_amount)}.</Notice>}
           {x.identity && <IdentityReport run={x.identity} />}
           {staff && x.identity && <StaffIdentityPanel claim={x} run={x.identity} onChanged={claim.reload} />}
           { x.report && <AiReport claim={x} canAnalyze={staff} /> }
@@ -140,7 +140,7 @@ export function ClaimWorkspace({ staff = false, backTo = '/student/claims' }: { 
             <section className="card" aria-labelledby="rv-h"><h2 id="rv-h" style={{ marginTop: 0 }}>Exceptional review decision</h2>
               <TextArea label="Reason (shown to the student)" value={reason} onChange={e => setReason(e.target.value)} />
               <p className="hint">Approval recalculates the amount from the frozen policy terms. Hard policy failures cannot be approved.</p>
-              <div className="row"><button disabled={busy || reason.trim().length < 5} onClick={() => void decide('approve')}>Approve and settle (simulated)</button>
+              <div className="row"><button disabled={busy || reason.trim().length < 5} onClick={() => void decide('approve')}>Approve and settle</button>
                 <button className="danger" disabled={busy || reason.trim().length < 5} onClick={() => void decide('reject')}>Reject</button></div></section>)}
           {x.history && x.history.length > 0 && (
             <details className="card"><summary>Status history</summary>

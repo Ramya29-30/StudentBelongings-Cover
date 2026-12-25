@@ -211,7 +211,7 @@ export default function CoverMate() {
           <textarea id="cm-input" ref={inputRef} value={text} onChange={e => setText(e.target.value)} onKeyDown={onKey} rows={1} maxLength={1500} placeholder="Ask anything about insurance" disabled={available === false} />
           <button type="submit" disabled={busy || !text.trim() || available === false} aria-label="Send message"><Send size={18} aria-hidden="true" /></button>
         </form>
-        <p className="cm-disclaimer">AI can make mistakes. Your official premium, coverage and claim figures are on your Policy and Claim pages. Simulated academic prototype.</p>
+        <p className="cm-disclaimer">AI-generated responses may contain errors. Refer to your Policy and Claim pages for official project records.</p>
       </div>
     </section>
   );

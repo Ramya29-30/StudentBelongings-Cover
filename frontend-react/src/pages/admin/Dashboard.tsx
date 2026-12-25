@@ -18,7 +18,7 @@ export default function AdminDashboard() {
           <div className="grid cols">
             <Stat label="Claims" value={d.claims_total} /><Stat label="Unassigned open claims" value={d.unassigned_open} />
             <Stat label="Recommended reserves" value={money(d.reserves.recommended)} /><Stat label="Approved reserves" value={money(d.reserves.approved)} />
-            <Stat label="Paid (simulated)" value={money(d.reserves.paid_simulated)} />
+            <Stat label="Recorded payments" value={money(d.reserves.paid_simulated)} />
             <Stat label="Payments awaiting approval" value={d.payments_by_status.Requested ?? 0} />
           </div>
           <Notice kind="warn">Payments are {d.payment_mode}: no money moves.</Notice>

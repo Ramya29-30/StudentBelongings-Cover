@@ -20,9 +20,9 @@ export function About() {
   return (
     <Page title="About">
       <p>StudentBelongings Cover is an academic prototype that shows how affordable belongings protection for college students could work. It covers six categories of everyday items and walks through the whole journey: registering an item, getting a quote, buying a simulated policy, filing a claim with photos, and seeing the result.</p>
-      <h2>Two separate AI systems</h2>
+      <h2>Intelligent assistance and evidence verification</h2>
       <p>CoverMate is a language model that explains insurance and your own policy in simple words. The damage check is a separate computer vision process that reviews claim photos and writes an evidence report. Neither one decides a claim. A rules engine does, and uncertain cases go to a person.</p>
-      <h2>What this is not</h2>
+      <h2>Project scope and limitations</h2>
       <p>It is not a licensed insurer. Policies, payments and settlements are simulated, and prices and limits are sample values.</p>
     </Page>
   );
